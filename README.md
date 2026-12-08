@@ -6,7 +6,7 @@ CodeLens is a production-ready AI-powered developer tool that analyzes public Gi
 
 ## Local repository browser
 
-The standalone Python CLI captures a local directory or a public GitHub revision and lets you browse the saved source offline. Install from the checkout in a virtual environment (tested on Linux with Python 3.13):
+The standalone Python CLI captures a local directory or a public GitHub revision and lets you browse the saved source offline. Install from the checkout in a virtual environment. It is tested on Linux with Python 3.12 and 3.13. It requires a POSIX system (Linux or macOS), because capture uses descriptor-relative file access and generation uses file locks; Windows is not supported yet.
 
 ```bash
 python -m venv .venv
@@ -73,6 +73,17 @@ codelens export "$sid" --format mermaid --offline --output diagram.mmd
 ```
 
 Markdown and JSON exports include saved versions, chat and the source excerpts used. Mermaid export writes the selected completed diagram as raw source. Omit `--output` to write to stdout. The first use of an existing schema-v1 database creates a verified `codelens.v1.bak` alongside it before migrating to schema v2.
+
+### Developing the local package
+
+```bash
+python -m pip install -e '.[dev]'
+ruff check && ruff format --check   # lint and formatting
+mypy                                # strict type check of src/codelens
+python -m pytest -q                 # tests/unit, tests/local, tests/generation
+```
+
+The integration tests run the installed `codelens` executable in fresh processes, so install the package before running them. CI runs the same checks on Python 3.12 and 3.13 (`.github/workflows/local-cli.yml`). Schema changes go in a new step appended to `MIGRATIONS` in `src/codelens/persistence.py`; never edit a released step.
 
 ## Features
 

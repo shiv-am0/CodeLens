@@ -86,13 +86,33 @@
       "phase": 2,
       "command": "codelens analyze SESSION --section overview",
       "result": "User-reported manual live OpenAI smoke: completed, cached false. No new paid calls during PR preparation."
+    },
+    {
+      "phase": "2-hardening",
+      "command": "ruff check && ruff format --check && mypy",
+      "result": "All checks passed; strict mypy reports no issues in 12 source files. Python 3.13.18 venv."
+    },
+    {
+      "phase": "2-hardening",
+      "command": "python -m pytest -q",
+      "result": "75 passed (67 new unit tests in tests/unit plus the 8 existing local/generation tests) on Python 3.13.18 (editable install) and 3.12.14 (regular install in a clean venv)."
+    },
+    {
+      "phase": "2-hardening",
+      "command": "timeout 40 python tests/generation/loopback_smoke.py",
+      "result": "Passed on Python 3.13.18."
     }
   ],
   "verification_limits": [
-    "Local package and generation lock verified on Linux with Python 3.13.18. Other operating systems and Python versions remain unverified.",
+    "Local package verified on Linux with Python 3.12.14 and 3.13.18. macOS is untested; Windows is unsupported (os.fwalk descriptor access and fcntl locks).",
     "Both adapters verified with deterministic protocol fixtures. Manual live OpenAI coverage is limited to one overview. Live model-backed Ollama inference remains unverified.",
     "Citation checks establish source-reference validity. Generated factual accuracy and model-specific context limits require separate evaluation.",
     "Hosted app verified through its backend tests and frontend build. Live deployment and PostgreSQL/pgvector were not exercised. MCP and TUI remain subsequent phases."
   ],
-  "resume": "Read PLAN.md, DECISIONS.md and this file; reconcile the checkout and conversation. This record does not authorize execution."
+  "resume": "Read PLAN.md, DECISIONS.md and this file; reconcile the checkout and conversation. This record does not authorize execution.",
+  "hardening": {
+    "status": "implemented, uncommitted",
+    "date": "2026-12-08",
+    "scope": "Typing, lint/format, ordered migration runner, unit tests, CI workflow, docs. No intended behaviour change."
+  }
 }

@@ -1,10 +1,10 @@
-"""SQLite schema v1. Publish a capture and its session with one commit."""
+"""SQLite store: schema migrations, snapshot publication and stored reads."""
 
 import hashlib
 import os
 import sqlite3
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -62,60 +62,108 @@ def writer(db: sqlite3.Connection) -> Iterator[None]:
         raise
 
 
+def _schema_v1(db: sqlite3.Connection) -> None:
+    """Repositories, snapshots, exact file bytes, chunks and sessions (Phase 1)."""
+    for statement in SCHEMA:
+        db.execute(statement)
+    # Stores created without FTS5 fall back to a bounded scan in `search`.
+    if has_fts(db):
+        db.execute("CREATE VIRTUAL TABLE chunk_search USING fts5(path,text)")
+
+
+def _schema_v2(db: sqlite3.Connection) -> None:
+    """Generation attempts, artifact links and the message view (Phase 2)."""
+    for statement in DDL:
+        db.execute(statement)
+
+
+# Ordered upgrade steps: MIGRATIONS[n] upgrades a store from version n to n + 1.
+# Never change a released step. Add a new one and the latest version follows.
+MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (_schema_v1, _schema_v2)
+LATEST = len(MIGRATIONS)
+
+
+def _stored_version(db: sqlite3.Connection) -> int:
+    version: int = db.execute("PRAGMA user_version").fetchone()[0]
+    if version > LATEST:
+        raise PolicyError("Store requires a newer CodeLens. Upgrade before opening it.")
+    return version
+
+
+def _enable_wal(db: sqlite3.Connection) -> None:
+    # A racing journal-mode change can return SQLITE_BUSY immediately,
+    # even when the connection has a busy timeout.
+    deadline = time.monotonic() + 5
+    while True:
+        try:
+            db.execute("PRAGMA journal_mode=WAL")
+            return
+        except sqlite3.OperationalError as exc:
+            if exc.sqlite_errorcode != sqlite3.SQLITE_BUSY or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+
+
+def _backup(path: Path, version: int) -> None:
+    """Publish a verified copy of the committed store as codelens.v{version}.bak.
+
+    The caller holds the write lock, so no other process can change the store
+    meanwhile. A separate reader connection copies the committed image with
+    SQLite's online backup API into a temporary file, which is renamed into
+    place only after an integrity check passes.
+    """
+    with NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        staging = Path(tmp.name)
+    try:
+        with closing(sqlite3.connect(path)) as reader, closing(sqlite3.connect(staging)) as dest:
+            reader.backup(dest)
+            if dest.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise PolicyError("Schema backup failed integrity verification.")
+        staging.replace(path.with_suffix(f".v{version}.bak"))
+    finally:
+        staging.unlink(missing_ok=True)
+
+
+def migrate(db: sqlite3.Connection, path: Path) -> None:
+    """Bring the store at `path` to the latest schema in one write transaction.
+
+    Several processes may race to open a new or old store. Each re-reads the
+    version after taking the write lock, so exactly one applies the steps and
+    the others see the finished result. A failure rolls back every step,
+    leaving the store at its previous version.
+    """
+    version = _stored_version(db)
+    if version == LATEST:
+        return
+    if version == 0:
+        _enable_wal(db)
+    with writer(db):
+        version = _stored_version(db)
+        if version == LATEST:
+            return
+        if version > 0:
+            _backup(path, version)
+        for step in MIGRATIONS[version:]:
+            step(db)
+        db.execute(f"PRAGMA user_version={LATEST}")
+
+
 @contextmanager
 def connect(locations: Locations) -> Iterator[sqlite3.Connection]:
+    """Open the private store with foreign keys enforced and the schema up to date.
+
+    The connection runs in autocommit mode (isolation_level=None): every
+    statement commits on its own unless it is inside `writer`.
+    """
     locations.data.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = locations.data / "codelens.sqlite3"
+    # Create the file with owner-only permissions before SQLite opens it.
     os.close(os.open(path, os.O_CREAT | os.O_RDONLY, 0o600))
     db = sqlite3.connect(path, timeout=5, isolation_level=None)
     db.row_factory = sqlite3.Row
     try:
         db.execute("PRAGMA foreign_keys=ON")
-        version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version > 2:
-            raise PolicyError("Store requires a newer CodeLens. Upgrade before opening it.")
-        if version == 0:
-            # A racing journal-mode change can return SQLITE_BUSY immediately,
-            # even when the connection has a busy timeout.
-            deadline = time.monotonic() + 5
-            while True:
-                try:
-                    db.execute("PRAGMA journal_mode=WAL")
-                    break
-                except sqlite3.OperationalError as exc:
-                    if exc.sqlite_errorcode != sqlite3.SQLITE_BUSY or time.monotonic() >= deadline:
-                        raise
-                    time.sleep(0.05)
-            with writer(db):
-                if db.execute("PRAGMA user_version").fetchone()[0] == 0:
-                    for statement in SCHEMA:
-                        db.execute(statement)
-                    if has_fts(db):
-                        db.execute("CREATE VIRTUAL TABLE chunk_search USING fts5(path,text)")
-                    for statement in DDL:
-                        db.execute(statement)
-                    db.execute("PRAGMA user_version=2")
-        elif version == 1:
-            with writer(db):
-                if db.execute("PRAGMA user_version").fetchone()[0] == 1:
-                    # A separate reader backs up the committed v1 image while this writer
-                    # prevents competing migrations. Publish the backup before upgrading.
-                    with NamedTemporaryFile(dir=locations.data, delete=False) as tmp:
-                        backup = Path(tmp.name)
-                    try:
-                        with (
-                            closing(sqlite3.connect(path)) as reader,
-                            closing(sqlite3.connect(backup)) as dest,
-                        ):
-                            reader.backup(dest)
-                            if dest.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-                                raise PolicyError("Schema backup failed integrity verification.")
-                        backup.replace(path.with_suffix(".v1.bak"))
-                    finally:
-                        backup.unlink(missing_ok=True)
-                    for statement in DDL:
-                        db.execute(statement)
-                    db.execute("PRAGMA user_version=2")
+        migrate(db, path)
         yield db
     finally:
         db.close()
