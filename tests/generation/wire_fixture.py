@@ -1,11 +1,12 @@
 """Loaded as sitecustomize only in test children. Replace HTTP responses at the opener."""
+
 import io
 import json
 import os
-from pathlib import Path
 import signal
 import sys
 import urllib.request
+from pathlib import Path
 from urllib.error import HTTPError
 
 
@@ -21,7 +22,7 @@ class NoProvider:
     def find_spec(self, fullname, path, target=None):
         if fullname in {"codelens.providers", "codelens.settings"}:
             raise AssertionError("Saved read initialized generation")
-        return None
+        return
 
 
 if os.environ.get("READ_ONLY"):
@@ -53,16 +54,20 @@ class Transport:
         last = "[E999]" if mode == "citation" else "[E1]"
         if request.full_url.endswith("/api/chat"):
             assert "Authorization" not in request.headers and body["options"]["num_predict"] > 0
-            packets = [{"message": {"content": first}, "done": False},
-                       {"message": {"content": last}, "done": True, "done_reason": "stop", "eval_count": 3}]
+            packets = [
+                {"message": {"content": first}, "done": False},
+                {"message": {"content": last}, "done": True, "done_reason": "stop", "eval_count": 3},
+            ]
             lines = [json.dumps(p) for p in packets]
         else:
             assert request.full_url == "https://api.openai.com/v1/chat/completions"
             assert request.headers["Authorization"] == "Bearer fixture"
             assert body["stream_options"]["include_usage"] and body["max_completion_tokens"] > 0
-            packets = [{"choices": [{"delta": {"content": first}, "finish_reason": None}]},
-                       {"choices": [{"delta": {"content": last}, "finish_reason": "stop"}]},
-                       {"choices": [], "usage": {"completion_tokens": 3}}]
+            packets = [
+                {"choices": [{"delta": {"content": first}, "finish_reason": None}]},
+                {"choices": [{"delta": {"content": last}, "finish_reason": "stop"}]},
+                {"choices": [], "usage": {"completion_tokens": 3}},
+            ]
             lines = ["data: " + json.dumps(p) for p in packets] + ["data: [DONE]"]
         if mode == "truncated":
             lines = lines[:1]

@@ -1,17 +1,20 @@
 """Command adapter for the local repository browser."""
+
 import json
 import os
-from pathlib import Path
 import sqlite3
 import sys
+from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from .application import Browser
-from .domain import GenerationError, Missing, PolicyError
+from .domain import GenerationError, Missing, PolicyError, Record
 
-app = typer.Typer(no_args_is_help=True, add_completion=False, help="Capture and browse local repository snapshots.")
+app = typer.Typer(
+    no_args_is_help=True, add_completion=False, help="Capture and browse local repository snapshots."
+)
 history = typer.Typer(no_args_is_help=True, help="Browse independent saved sessions.")
 app.add_typer(history, name="sessions")
 Json = Annotated[bool, typer.Option("--json", help="Write one JSON result.")]
@@ -20,11 +23,12 @@ Limit = Annotated[int, typer.Option(min=1, max=100)]
 Offset = Annotated[int, typer.Option(min=0)]
 
 
-def printable(value):
+def printable(value: object) -> str:
+    """Escape control characters so repository text cannot drive the terminal."""
     return "".join(ch if ch.isprintable() or ch in "\n\t" else ascii(ch)[1:-1] for ch in str(value))
 
 
-def display(result, as_json):
+def display(result: Record | list[Record], as_json: bool) -> None:
     if as_json:
         typer.echo(json.dumps(result))
         return
@@ -43,25 +47,29 @@ def display(result, as_json):
 
 
 @app.command("open")
-def open_repository(source: str, ref: str | None = None, offline: Offline = False, json_output: Json = False):
+def open_repository(
+    source: str, ref: str | None = None, offline: Offline = False, json_output: Json = False
+) -> None:
     """Capture a directory or public GitHub repository and start a session."""
     display(Browser(offline).open(source, ref), json_output)
 
 
 @app.command()
-def refresh(session_id: str, offline: Offline = False, json_output: Json = False):
+def refresh(session_id: str, offline: Offline = False, json_output: Json = False) -> None:
     """Capture the source again. Changed content starts a linked session."""
     display(Browser(offline).refresh(session_id), json_output)
 
 
 @history.command("list")
-def list_sessions(limit: Limit = 50, offset: Offset = 0, offline: Offline = False, json_output: Json = False):
+def list_sessions(
+    limit: Limit = 50, offset: Offset = 0, offline: Offline = False, json_output: Json = False
+) -> None:
     """List saved sessions, newest first."""
     display(Browser(offline).sessions(limit, offset), json_output)
 
 
 @history.command()
-def resume(session_id: str, offline: Offline = False, json_output: Json = False):
+def resume(session_id: str, offline: Offline = False, json_output: Json = False) -> None:
     """Reopen a session and report its saved identity."""
     data = Browser(offline).resume(session_id)
     if json_output:
@@ -77,62 +85,92 @@ def resume(session_id: str, offline: Offline = False, json_output: Json = False)
 
 
 @app.command()
-def files(session_id: str, limit: Limit = 50, offset: Offset = 0, offline: Offline = False, json_output: Json = False):
+def files(
+    session_id: str,
+    limit: Limit = 50,
+    offset: Offset = 0,
+    offline: Offline = False,
+    json_output: Json = False,
+) -> None:
     """List paths and coverage from the saved snapshot."""
     display(Browser(offline).files(session_id, limit, offset), json_output)
 
 
 @app.command()
-def source(session_id: str, path: str, start: int = 1, end: int | None = None,
-           offline: Offline = False, json_output: Json = False):
+def source(
+    session_id: str,
+    path: str,
+    start: int = 1,
+    end: int | None = None,
+    offline: Offline = False,
+    json_output: Json = False,
+) -> None:
     """Read an inclusive range of stored source lines."""
     display(Browser(offline).source(session_id, path, start, end), json_output)
 
 
 @app.command()
-def search(session_id: str, query: str, limit: Limit = 10, offline: Offline = False, json_output: Json = False):
+def search(
+    session_id: str, query: str, limit: Limit = 10, offline: Offline = False, json_output: Json = False
+) -> None:
     """Find matching chunks in the session's snapshot."""
     display(Browser(offline).search(session_id, query, limit), json_output)
 
 
 @app.command()
-def doctor(offline: Offline = False, json_output: Json = False):
+def doctor(offline: Offline = False, json_output: Json = False) -> None:
     """Check local paths, SQLite, search capability and Git."""
     display(Browser(offline).doctor(), json_output)
 
 
 @app.command()
-def setup(provider: str | None = None, model: str | None = None, endpoint: str | None = None,
-          input_bytes: int = 12000, output_tokens: int = 2048, json_output: Json = False):
+def setup(
+    provider: str | None = None,
+    model: str | None = None,
+    endpoint: str | None = None,
+    input_bytes: int = 12000,
+    output_tokens: int = 2048,
+    json_output: Json = False,
+) -> None:
     """Save user settings. Supply the OpenAI key through OPENAI_API_KEY."""
     from .settings import configure
+
     if sys.stdin.isatty():
         provider = provider or typer.prompt("Provider (openai or ollama)")
         model = model or typer.prompt("Model ID")
     if not provider or not model:
         raise ValueError("Provide both --provider and --model for noninteractive setup.")
-    display(configure(Browser().locations, provider, model, endpoint, input_bytes, output_tokens), json_output)
+    display(
+        configure(Browser().locations, provider, model, endpoint, input_bytes, output_tokens), json_output
+    )
 
 
 @app.command()
-def analyze(session_id: str, section: str | None = None,
-            all_sections: Annotated[bool, typer.Option("--all")] = False,
-            regenerate: bool = False, offline: Offline = False, json_output: Json = False):
+def analyze(
+    session_id: str,
+    section: str | None = None,
+    all_sections: Annotated[bool, typer.Option("--all")] = False,
+    regenerate: bool = False,
+    offline: Offline = False,
+    json_output: Json = False,
+) -> None:
     """Generate one section or all eight. Rerun to reuse completed sections."""
     from .context import SECTIONS
     from .generation import Analysis
+
     if all_sections == bool(section):
         raise ValueError("Choose exactly one of --section NAME and --all.")
     if section and section not in SECTIONS:
         raise ValueError("Available sections: " + ", ".join(SECTIONS))
     service = Analysis(Browser(offline))
     results = []
-    for name in (SECTIONS if all_sections else [section]):
+    # The check above guarantees exactly one of --all and --section was given.
+    for name in SECTIONS if section is None else [section]:
         try:
             item = service.run(session_id, name, regenerate=regenerate)
         except KeyboardInterrupt:
             typer.echo("Cancelled. Completed sections and the current partial attempt are saved.", err=True)
-            raise typer.Exit(130)
+            raise typer.Exit(130) from None
         summary = {k: item[k] for k in ("section", "id", "status", "cached")}
         results.append(summary)
         if not json_output:
@@ -142,22 +180,30 @@ def analyze(session_id: str, section: str | None = None,
 
 
 @app.command()
-def ask(session_id: str, question: str, request_id: str | None = None,
-        offline: Offline = False, json_output: Json = False):
+def ask(
+    session_id: str,
+    question: str,
+    request_id: str | None = None,
+    offline: Offline = False,
+    json_output: Json = False,
+) -> None:
     """Stream a repository answer and persist both turns. Reuse a request ID for explicit replay."""
     from .generation import Analysis
+
     streamed = 0
 
-    def emit(delta):
+    def emit(delta: str) -> None:
         nonlocal streamed
         streamed += len(delta)
         typer.echo(printable(delta), nl=False)
+
     try:
-        result = Analysis(Browser(offline)).run(session_id, "chat", question, request_id=request_id,
-                                                on_text=None if json_output else emit)
+        result = Analysis(Browser(offline)).run(
+            session_id, "chat", question, request_id=request_id, on_text=None if json_output else emit
+        )
     except KeyboardInterrupt:
         typer.echo("\nCancelled. The partial turn is available in history.", err=True)
-        raise typer.Exit(130)
+        raise typer.Exit(130) from None
     if json_output:
         display(result, True)
     else:
@@ -165,12 +211,12 @@ def ask(session_id: str, question: str, request_id: str | None = None,
 
 
 @app.command("history")
-def conversation(session_id: str, offline: Offline = False, json_output: Json = False):
+def conversation(session_id: str, offline: Offline = False, json_output: Json = False) -> None:
     """Read the saved dialogue, including partial answers, in conversation order."""
     display(Browser(offline).history(session_id), json_output)
 
 
-def write_text(body):
+def write_text(body: str) -> None:
     if sys.stdout.isatty():
         typer.echo(printable(body))
     else:
@@ -178,8 +224,13 @@ def write_text(body):
 
 
 @app.command()
-def show(session_id: str, section: str, version: int | None = None,
-         offline: Offline = False, json_output: Json = False):
+def show(
+    session_id: str,
+    section: str,
+    version: int | None = None,
+    offline: Offline = False,
+    json_output: Json = False,
+) -> None:
     """Read the last selected completed section, or inspect a specific version ID."""
     item = Browser(offline).artifact(session_id, section, version)
     if json_output:
@@ -191,10 +242,12 @@ def show(session_id: str, section: str, version: int | None = None,
 
 
 @app.command("export")
-def export_session(session_id: str, format: str = "markdown", output: Path | None = None,
-                   offline: Offline = False):
+def export_session(
+    session_id: str, format: str = "markdown", output: Path | None = None, offline: Offline = False
+) -> None:
     """Export saved text and source evidence. --output must name a new file."""
     from .records import render
+
     browser = Browser(offline)
     if format == "mermaid":
         diagram = browser.artifact(session_id, "diagram")
@@ -207,6 +260,7 @@ def export_session(session_id: str, format: str = "markdown", output: Path | Non
         write_text(body)
     else:
         from tempfile import NamedTemporaryFile
+
         with NamedTemporaryFile(dir=output.parent, delete=False) as tmp:
             name = Path(tmp.name)
         try:
@@ -216,7 +270,7 @@ def export_session(session_id: str, format: str = "markdown", output: Path | Non
             name.unlink(missing_ok=True)
 
 
-def main():
+def main() -> None:
     try:
         app()
     except (ValueError, Missing, PolicyError, GenerationError, sqlite3.Error, OSError) as exc:

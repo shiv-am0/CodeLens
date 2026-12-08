@@ -9,6 +9,10 @@ description = "Local repository snapshots, evidence-based analysis and saved con
 requires-python = ">=3.12"
 dependencies = ["typer>=0.29.2,<0.30", "platformdirs>=4.14.8,<5"]
 
+[project.optional-dependencies]
+# Contributor tooling only; end users install the core dependencies above.
+dev = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1"]
+
 [project.scripts]
 codelens = "codelens.cli:main"
 
@@ -16,4 +20,19 @@ codelens = "codelens.cli:main"
 where = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests/local", "tests/generation"]
+testpaths = ["tests/unit", "tests/local", "tests/generation"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+src = ["src", "tests"]
+# The hosted app keeps its own tooling.
+extend-exclude = ["backend", "frontend"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RET", "PLW"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src/codelens"]
+strict = true

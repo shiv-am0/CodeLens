@@ -1,10 +1,10 @@
 import json
 import os
-from pathlib import Path
 import shutil
 import sqlite3
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -26,14 +26,26 @@ def workspace(tmp_path):
     (repo / "README.md").write_text("Run python main.py\n")
 
     def cli(*args, code=0, env=None, raw=False):
-        child = {"PATH": os.defpath, "PYTHONPATH": str(guard), "CALLS": str(tmp_path / "calls"),
-                 "CODELENS_HOME": str(tmp_path / "home"), **(env or {})}
-        result = subprocess.run([str(Path(sys.executable).with_name("codelens")), *args],
-                                env=child, cwd=tmp_path, capture_output=True, timeout=20)
+        child = {
+            "PATH": os.defpath,
+            "PYTHONPATH": str(guard),
+            "CALLS": str(tmp_path / "calls"),
+            "CODELENS_HOME": str(tmp_path / "home"),
+            **(env or {}),
+        }
+        result = subprocess.run(
+            [str(Path(sys.executable).with_name("codelens")), *args],
+            env=child,
+            cwd=tmp_path,
+            capture_output=True,
+            check=False,
+            timeout=20,
+        )
         assert result.returncode == code, (result.stdout, result.stderr)
         if code:
             return result.stderr
         return result.stdout if raw else json.loads(result.stdout)
+
     return repo, cli
 
 
@@ -49,16 +61,23 @@ def test_eight_sections_cache_chat_and_frozen_exports(workspace, tmp_path):
     assert [r["section"] for r in result if r["cached"]] == ["overview", "architecture", "folders"]
     assert len((tmp_path / "calls").read_text().splitlines()) == 9
     saved = cli("show", sid, "api", "--json")
-    assert saved["evidence"][0]["path"] == "routes.py" and '@router.get("/widgets")' in saved["evidence"][0]["text"]
+    assert (
+        saved["evidence"][0]["path"] == "routes.py"
+        and '@router.get("/widgets")' in saved["evidence"][0]["text"]
+    )
     assert cli("show", sid, "database", "--json")["evidence"][0]["path"] == "migrations.sql"
     # Cross-session sharing is explicit, and works without a key on a cache hit.
     assert cli("analyze", other, "--section", "api", "--json")[0]["id"] == saved["id"]
     assert cli("history", other, "--json") == []
     version = cli("analyze", sid, "--section", "api", "--regenerate", "--json", env=auth)[0]["id"]
-    assert version != saved["id"] and cli("show", sid, "api", "--version", str(saved["id"]), "--json") == saved
+    assert (
+        version != saved["id"] and cli("show", sid, "api", "--version", str(saved["id"]), "--json") == saved
+    )
     answer = cli("ask", sid, "Which widgets route exists?", "--request-id", "turn1", "--json", env=auth)
     assert answer["usage"] == {"completion_tokens": 3}
-    assert cli("ask", sid, "Which widgets route exists?", "--request-id", "turn1", "--offline", "--json")["cached"]
+    assert cli("ask", sid, "Which widgets route exists?", "--request-id", "turn1", "--offline", "--json")[
+        "cached"
+    ]
     cli("ask", sid, "Different question", "--request-id", "turn1", code=2)
     cli("ask", sid, "Which table supports that route?", "--json", env=auth)
     calls = [json.loads(line) for line in (tmp_path / "calls").read_text().splitlines()]
@@ -115,7 +134,9 @@ def test_upgrade_real_v1_store(tmp_path):
         for sql in persistence.SCHEMA:
             db.execute(sql)
         db.execute("PRAGMA user_version=1")
-        record = persistence.publish(db, Capture("/original", "local", "", [File.capture("x", b"original")]), None)
+        record = persistence.publish(
+            db, Capture("/original", "local", "", [File.capture("x", b"original")]), None
+        )
     browser = Browser(offline=True, locations=locations)
     assert browser.resume(record["session_id"]) == record
     assert browser.source(record["session_id"], "x")["text"] == "original"
@@ -128,6 +149,7 @@ def test_upgrade_real_v1_store(tmp_path):
 def test_generation_lock_and_budget(workspace, tmp_path):
     from codelens.context import encode, request
     from codelens.records import session_lock
+
     repo, cli = workspace
     opened = cli("open", str(repo), "--json")
     sid = opened["session_id"]
@@ -139,8 +161,14 @@ def test_generation_lock_and_budget(workspace, tmp_path):
         assert b"in progress" in cli("ask", sid, "widgets?", code=4)
         assert cli("history", sid, "--offline", "--json") == []
     with persistence.connect(loc) as db:
-        messages, evidence = request(db, opened["snapshot_id"], "chat", "widgets?",
-                                     [("old", "a" * 6000), ("recent", "last completed answer")], 2048)
+        messages, evidence = request(
+            db,
+            opened["snapshot_id"],
+            "chat",
+            "widgets?",
+            [("old", "a" * 6000), ("recent", "last completed answer")],
+            2048,
+        )
         assert len(encode(messages).encode()) <= 2048 and evidence
         assert [m["content"] for m in messages[1:-1]] == ["recent", "last completed answer"]
     cli("ask", sid, "widgets?", "--json")

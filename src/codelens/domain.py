@@ -1,9 +1,11 @@
 """Capture policy and immutable values passed between discovery and storage."""
-from dataclasses import dataclass
+
 import hashlib
 import json
-from pathlib import Path
 import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Self, TypedDict
 
 from platformdirs import user_cache_path, user_config_path, user_data_path
 
@@ -11,8 +13,33 @@ MAX_FILES = 3000
 MAX_BYTES = 100 * 1024 * 1024
 MAX_FILE = 512 * 1024
 MAX_ENTRIES = 100_000
-POLICY = json.dumps({"ignore": 1, "parser": "utf8-lf-v1", "chunker": "80-lines-8k-v1",
-                     "file_limit": MAX_FILE, "version": 1}, sort_keys=True)
+POLICY = json.dumps(
+    {"ignore": 1, "parser": "utf8-lf-v1", "chunker": "80-lines-8k-v1", "file_limit": MAX_FILE, "version": 1},
+    sort_keys=True,
+)
+
+
+# A row projected from SQLite into JSON-friendly values. Its keys follow the
+# SELECT that produced it, so readers should treat it as read-only data.
+Record = dict[str, Any]
+
+
+class Message(TypedDict):
+    """One chat turn in the provider request format."""
+
+    role: str
+    content: str
+
+
+class Evidence(TypedDict):
+    """A labelled, exact passage of stored source that an answer may cite."""
+
+    label: str
+    path: str
+    start: int
+    end: int
+    chunk_id: int
+    text: str
 
 
 class PolicyError(Exception):
@@ -34,7 +61,7 @@ class Locations:
     cache: Path
 
     @classmethod
-    def configured(cls):
+    def configured(cls) -> Self:
         override = os.environ.get("CODELENS_HOME")
         if override:
             root = Path(override).expanduser().resolve()
@@ -51,7 +78,7 @@ class File:
     digest: str | None
 
     @classmethod
-    def capture(cls, path: str, data: bytes):
+    def capture(cls, path: str, data: bytes) -> Self:
         digest = hashlib.sha256(data).hexdigest()
         try:
             data.decode("utf-8")
@@ -69,6 +96,6 @@ class Capture:
     commit: str
     files: list[File]
 
-    def manifest(self):
+    def manifest(self) -> str:
         rows = sorted((f.path, f.size, f.coverage, f.digest) for f in self.files)
         return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()

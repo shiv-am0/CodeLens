@@ -2,12 +2,12 @@ import concurrent.futures
 import io
 import json
 import os
-from pathlib import Path
 import shutil
 import sqlite3
 import subprocess
 import sys
 import tarfile
+from pathlib import Path
 
 import pytest
 
@@ -24,18 +24,31 @@ def cli(tmp_path):
     (guard / "sitecustomize.py").write_text(
         "import sys\ndef guard(event,args):\n"
         " if event in ('socket.connect','socket.getaddrinfo'): raise AssertionError('unexpected network')\n"
-        "sys.addaudithook(guard)\n")
-    env = {"PATH": os.defpath, "CODELENS_HOME": str(tmp_path / "home"),
-           "PYTHONPATH": str(guard), "CODELENS_OFFLINE": "1"}
+        "sys.addaudithook(guard)\n"
+    )
+    env = {
+        "PATH": os.defpath,
+        "CODELENS_HOME": str(tmp_path / "home"),
+        "PYTHONPATH": str(guard),
+        "CODELENS_OFFLINE": "1",
+    }
 
     def run(*args, code=0):
-        result = subprocess.run([str(Path(sys.executable).with_name("codelens")), *args, "--json"],
-                                cwd=tmp_path, env=env, capture_output=True, text=True, timeout=20)
+        result = subprocess.run(
+            [str(Path(sys.executable).with_name("codelens")), *args, "--json"],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
         assert result.returncode == code, result.stderr
         if code:
             assert not result.stdout
             return result.stderr
         return json.loads(result.stdout)
+
     return run
 
 
@@ -72,8 +85,14 @@ def test_installed_offline_lifecycle(cli, tmp_path):
     assert sid != b["session_id"] and a["snapshot_id"] == b["snapshot_id"]
     assert not cli("refresh", sid)["changed"]
     coverage = {r["path"]: r["coverage"] for r in cli("files", sid)}
-    assert coverage == {"code.txt": "full", "untracked": "full", "empty": "full",
-                        "huge": "oversize", "binary": "binary", "kept/tracked": "full"}
+    assert coverage == {
+        "code.txt": "full",
+        "untracked": "full",
+        "empty": "full",
+        "huge": "oversize",
+        "binary": "binary",
+        "kept/tracked": "full",
+    }
     assert cli("source", sid, "empty")["line_count"] == 0
     (root / "code.txt").write_text("updated")
     updated = cli("refresh", sid)
@@ -85,8 +104,8 @@ def test_installed_offline_lifecycle(cli, tmp_path):
     shutil.rmtree(root)
     assert cli("sessions", "resume", sid, "--offline") == a
     assert len(cli("sessions", "list")) == 4
-    hit, = cli("search", sid, "unique_marker", "--offline")
-    assert (hit["start"], hit["end"], hit["text"]) == (161, 201, "row\r\n"*40 + "unique_marker")
+    (hit,) = cli("search", sid, "unique_marker", "--offline")
+    assert (hit["start"], hit["end"], hit["text"]) == (161, 201, "row\r\n" * 40 + "unique_marker")
     assert cli("source", b["session_id"], "code.txt", "--start", "200")["text"] == "row\r\nunique_marker"
     assert cli("source", updated["session_id"], "code.txt")["text"] == "updated"
     assert cli("search", updated["session_id"], "unique_marker") == []
@@ -137,6 +156,7 @@ def test_atomic_failure_and_fts_fallback(browser, tmp_path, monkeypatch):
     (root / "x").write_text("needle")
     monkeypatch.setattr(persistence, "has_fts", lambda db: False)
     with monkeypatch.context() as patch:
+
         def fail(*args):
             raise RuntimeError("interrupted")
 

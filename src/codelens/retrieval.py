@@ -1,5 +1,7 @@
 """The same LF line definition drives ingestion, citations and exact reads."""
+
 import re
+from collections.abc import Iterator
 
 
 def lines(text: str) -> list[str]:
@@ -7,7 +9,12 @@ def lines(text: str) -> list[str]:
     return [part + "\n" for part in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
 
 
-def chunks(rows: list[str]):
+def chunks(rows: list[str]) -> Iterator[tuple[int, int, str]]:
+    """Yield (first line, last line, text) passages of at most 80 lines or 8 KiB.
+
+    Line numbers are 1-based and inclusive. A single line longer than 8 KiB
+    still becomes its own passage rather than being split.
+    """
     start = 0
     size = 0
     for index, row in enumerate(rows):
