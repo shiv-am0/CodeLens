@@ -154,7 +154,7 @@ def analyze(
     offline: Offline = False,
     json_output: Json = False,
 ) -> None:
-    """Generate one section or all eight. Rerun to reuse completed sections."""
+    """Generate one section or all eight. Rerun to reuse completed sections and retry failed ones."""
     from .context import SECTIONS
     from .generation import Analysis
 
@@ -163,7 +163,7 @@ def analyze(
     if section and section not in SECTIONS:
         raise ValueError("Available sections: " + ", ".join(SECTIONS))
     service = Analysis(Browser(offline))
-    results = []
+    results: list[Record] = []
     # The check above guarantees exactly one of --all and --section was given.
     for name in SECTIONS if section is None else [section]:
         try:
@@ -171,12 +171,25 @@ def analyze(
         except KeyboardInterrupt:
             typer.echo("Cancelled. Completed sections and the current partial attempt are saved.", err=True)
             raise typer.Exit(130) from None
+        except GenerationError as exc:
+            # A bad response or provider reply affects only this section, so record it and go on.
+            # Other errors (offline, lock held, unknown session, bad settings) apply to every
+            # section, so they still stop the run and main() maps them to an exit code.
+            typer.echo(f"{name}: failed: {printable(exc)}", err=True)
+            results.append(
+                {"section": name, "id": None, "status": "failed", "cached": False, "error": str(exc)}
+            )
+            continue
         summary = {k: item[k] for k in ("section", "id", "status", "cached")}
         results.append(summary)
         if not json_output:
             display(summary, False)
     if json_output:
         display(results, True)
+    failed = [r["section"] for r in results if r["status"] == "failed"]
+    if failed:
+        typer.echo(f"Failed sections: {', '.join(failed)}. Rerun to retry them.", err=True)
+        raise typer.Exit(1)
 
 
 @app.command()

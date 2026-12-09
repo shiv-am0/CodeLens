@@ -64,6 +64,18 @@ def frames(url: str, body: dict[str, Any], headers: dict[str, str], local: bool)
         raise GenerationError("Provider connection failed or the stream was interrupted.") from exc
 
 
+def ended_early(provider: str, reason: object, limit: int) -> GenerationError:
+    """Explain a finish reason other than "stop". The reason is provider data, so it is never echoed."""
+    if reason == "length":
+        return GenerationError(
+            f"{provider} reached the output limit of {limit} tokens before finishing. "
+            "Rerun codelens setup with a higher --output-tokens; reasoning models spend part of it thinking."
+        )
+    if reason == "content_filter":
+        return GenerationError(f"{provider}'s content filter stopped the response.")
+    return GenerationError(f"{provider} stopped before completing the response.")
+
+
 def openai(settings: Settings, messages: list[Message]) -> Iterator[Event]:
     key = os.environ.get("OPENAI_API_KEY")
     if not key:
@@ -75,7 +87,10 @@ def openai(settings: Settings, messages: list[Message]) -> Iterator[Event]:
         max_completion_tokens=settings.output_tokens,
         stream_options={"include_usage": True},
     )
-    stopped = False
+    stopped = finished = False
+    # A finish_reason other than "stop" fails the attempt, but only after the stream ends:
+    # OpenAI sends the usage chunk last, and a cut-off attempt is still billed.
+    early: object = None
     for line in frames(
         settings.endpoint + "/v1/chat/completions", body, {"Authorization": "Bearer " + key}, False
     ):
@@ -83,9 +98,7 @@ def openai(settings: Settings, messages: list[Message]) -> Iterator[Event]:
             continue
         data = line[5:].strip()
         if data == "[DONE]":
-            if stopped:
-                yield Event(done=True)
-                return
+            finished = True
             break
         packet = json.loads(data)
         if "error" in packet:
@@ -93,15 +106,17 @@ def openai(settings: Settings, messages: list[Message]) -> Iterator[Event]:
         for choice in packet["choices"]:
             reason = choice.get("finish_reason")
             if reason and reason != "stop":
-                raise GenerationError(
-                    "OpenAI did not finish a complete text response. Check the output budget."
-                )
+                early = reason
             stopped |= reason == "stop"
             if text := choice["delta"].get("content"):
                 yield Event(text=text)
         if packet.get("usage"):
             yield Event(usage=packet["usage"])
-    raise GenerationError("Incomplete OpenAI stream.")
+    if early:
+        raise ended_early("OpenAI", early, settings.output_tokens)
+    if not (finished and stopped):
+        raise GenerationError("Incomplete OpenAI stream.")
+    yield Event(done=True)
 
 
 def ollama(settings: Settings, messages: list[Message]) -> Iterator[Event]:
@@ -117,12 +132,12 @@ def ollama(settings: Settings, messages: list[Message]) -> Iterator[Event]:
         if text := packet.get("message", {}).get("content"):
             yield Event(text=text)
         if packet.get("done"):
-            if packet.get("done_reason") not in (None, "stop"):
-                raise GenerationError(
-                    "Ollama stopped before completing the response. Check the output budget."
-                )
-            usage = {k: packet[k] for k in ("prompt_eval_count", "eval_count") if k in packet}
-            yield Event(usage=usage or None, done=True)
+            usage = {k: packet[k] for k in ("prompt_eval_count", "eval_count") if k in packet} or None
+            reason = packet.get("done_reason")
+            if reason not in (None, "stop"):
+                yield Event(usage=usage)  # Record what the cut-off attempt used before failing.
+                raise ended_early("Ollama", reason, settings.output_tokens)
+            yield Event(usage=usage, done=True)
             return
     raise GenerationError("Incomplete Ollama stream.")
 
