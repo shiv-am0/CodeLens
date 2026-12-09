@@ -118,8 +118,11 @@ def report(db: sqlite3.Connection, snapshot: str, budget: int, cases: dict[str, 
             }
             for item in evidence
         ]
+        # Only useful passages can meet an expectation: a keyword list that happens to
+        # live in the expected file must not count as the model seeing that code.
+        useful = [item for item in evidence if not is_noise(section, flags(item))]
         expectations = [
-            {**expectation, "met": met(expectation, evidence)}
+            {**expectation, "met": met(expectation, useful)}
             for expectation in cases.get("sections", {}).get(section, [])
         ]
         sections[section] = {

@@ -1,12 +1,13 @@
 """Evidence selection and the citation validation applied before any answer is accepted."""
 
+import re
 from pathlib import Path
 
 import pytest
 
-from codelens import persistence
+from codelens import context, persistence
 from codelens.application import Browser
-from codelens.context import encode, finish, kind, request, signature
+from codelens.context import SIGNALS, encode, finish, kind, request, signature, word
 from codelens.domain import Evidence, GenerationError, Locations
 
 # Dense with the api section's keywords, so it would outrank real code without demotion.
@@ -74,6 +75,78 @@ def test_suggestions_rank_tests_as_code(tmp_path: Path) -> None:
     assert evidence_paths(tmp_path, files, "suggestions") == ["tests/test_app.py", "app.py"]
 
 
+@pytest.mark.parametrize(
+    ("term", "text", "found"),
+    [
+        ("main", "src/main.py", True),
+        ("main", "app_main.py", True),
+        ("main", "src/codelens/domain.py", False),
+        ("route", "backend/app/api/routes.py", True),
+        ("app.get", "@app.get('/a')", True),
+        ("app.get", "myapp.get('/a')", False),
+    ],
+)
+def test_keywords_match_only_at_the_start_of_a_word(term: str, text: str, found: bool) -> None:
+    assert bool(word(term).search(text)) is found
+
+
+@pytest.mark.parametrize(
+    ("section", "sample"),
+    [
+        ("overview", "[project]\nname = 'demo'\n"),
+        ("architecture", 'if __name__ == "__main__":\n    main()\n'),
+        ("architecture", "[project.scripts]\ndemo = 'demo.cli:main'\n"),
+        ("architecture", "services:\n  db:\n    image: postgres\n"),
+        ("architecture", "app = typer.Typer()\n"),
+        ("architecture", 'CMD ["python", "main.py"]\n'),
+        ("api", '@router.get("/items")\n'),
+        ("api", "@app.command()\ndef open(): ...\n"),
+        ("api", "urlpatterns = [path('a/', view)]\n"),
+        ("api", "app.post('/login', handler)\n"),
+        ("database", "CREATE TABLE users(id INTEGER PRIMARY KEY)\n"),
+        ("database", "CREATE VIRTUAL TABLE search USING fts5(body)\n"),
+        ("database", "id: Mapped[int] = mapped_column(primary_key=True)\n"),
+        ("database", "op.create_table('users')\n"),
+        ("database", "class User(models.Model):\n"),
+        ("diagram", "app.include_router(router)\n"),
+        ("readme", "Run pip install codelens first.\n"),
+        ("suggestions", "# TODO: handle retries\n"),
+        ("suggestions", "except Exception as exc:\n"),
+    ],
+)
+def test_signals_recognize_definitions(section: str, sample: str) -> None:
+    assert any(re.search(s, sample, re.IGNORECASE | re.MULTILINE) for s in SIGNALS[section])
+
+
+@pytest.mark.parametrize(
+    "sample",
+    [
+        "from fastapi import APIRouter\n",
+        "import argparse\n",
+        "from sqlalchemy.orm import mapped_column\n",
+        "model migration create table primary foreign sqlalchemy schema.sql\n",
+    ],
+)
+def test_imports_and_keyword_lists_are_not_definitions(sample: str) -> None:
+    assert not any(re.search(s, sample, re.IGNORECASE | re.MULTILINE) for ps in SIGNALS.values() for s in ps)
+
+
+def test_signals_never_match_their_own_source() -> None:
+    """context.py lists keywords and patterns; it must not look like the code it describes."""
+    source = Path(context.__file__).read_text()
+    hits = [s for ps in SIGNALS.values() for s in ps if re.search(s, source, re.IGNORECASE | re.MULTILINE)]
+    assert hits == []
+
+
+def test_a_file_defining_routes_outranks_a_file_listing_route_keywords(tmp_path: Path) -> None:
+    files = {
+        "keywords.py": 'TERMS = "route router endpoint schema serializer"\n' * 3,
+        "handlers.py": '@router.get("/a")\ndef a(): ...\n@router.post("/b")\ndef b(): ...\n'
+        '@router.delete("/c")\ndef c(): ...\n',
+    }
+    assert evidence_paths(tmp_path, files, "api") == ["handlers.py", "keywords.py"]
+
+
 EVIDENCE: list[Evidence] = [
     {"label": "E1", "path": "app.py", "start": 3, "end": 9, "chunk_id": 1, "text": "..."},
     {"label": "E2", "path": "db.py", "start": 1, "end": 4, "chunk_id": 2, "text": "..."},
@@ -116,3 +189,10 @@ def test_diagram_must_be_a_raw_flowchart(text: str) -> None:
 def test_signature_ignores_key_order() -> None:
     assert encode({"b": 1, "a": "é"}) == '{"a":"é","b":1}'
     assert signature({"a": 1, "b": 2}) == signature({"b": 2, "a": 1})
+
+
+def test_code_shapes_inside_tests_earn_no_signal_points(tmp_path: Path) -> None:
+    # Even where tests rank as code, a fixture full of broad excepts is not the code to improve.
+    handler = "try:\n    run()\nexcept Exception as exc:\n    log(exc)\n"
+    files = {"app.py": handler * 2, "tests/test_app.py": handler * 3}
+    assert evidence_paths(tmp_path, files, "suggestions") == ["app.py", "tests/test_app.py"]

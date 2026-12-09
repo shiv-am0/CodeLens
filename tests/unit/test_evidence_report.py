@@ -9,6 +9,7 @@ from types import ModuleType
 
 import pytest
 
+from codelens.context import SECTIONS
 from codelens.domain import Evidence
 
 SCRIPT = Path(__file__).resolve().parents[1] / "eval" / "evidence_report.py"
@@ -55,8 +56,7 @@ def test_multi_line_imports_count_as_imports() -> None:
 
 def test_codelens_prompt_text_is_flagged() -> None:
     assert report.flags(passage("context.py", '"api": ("x", "route router endpoint schema serializer')) == []
-    keywords = "route router endpoint schema serializer fastapi app.get app.post urlpatterns"
-    assert report.flags(passage("context.py", f'("Document...", "{keywords}")')) == ["prompt"]
+    assert report.flags(passage("context.py", f'("Document...", "{SECTIONS["api"][1]}")')) == ["prompt"]
 
 
 def test_tests_are_noise_except_for_suggestions() -> None:
@@ -80,7 +80,12 @@ def test_end_to_end_report_on_a_small_repository(tmp_path: Path) -> None:
     (repo / "tests" / "test_routes.py").write_text("@router.get('/fake')\n")
     (repo / "package-lock.json").write_text('{"route": "router endpoint"}\n')
     cases = tmp_path / "cases.json"
-    cases.write_text(json.dumps({"sections": {"api": [{"path": "routes.py", "contains": "@router.get"}]}}))
+    # The second expectation is only met by the test file, which is noise for api, so it fails.
+    api_cases = [
+        {"path": "routes.py", "contains": "@router.get"},
+        {"path": "tests/*", "contains": "@router.get"},
+    ]
+    cases.write_text(json.dumps({"sections": {"api": api_cases}}))
     run = subprocess.run(
         [sys.executable, str(SCRIPT), "--repo", str(repo), "--cases", str(cases), "--json"],
         capture_output=True,
@@ -93,6 +98,6 @@ def test_end_to_end_report_on_a_small_repository(tmp_path: Path) -> None:
     flagged = {p["path"]: p["flags"] for p in api["passages"]}
     # Selection never offers lock files; the demoted test file still fills a slot and counts as noise.
     assert "package-lock.json" not in flagged and flagged["tests/test_routes.py"] == ["test"]
-    assert api["noise"] == 1 and api["expectations"][0]["met"]
-    assert result["expectations_met"] == result["expectations_total"] == 1
+    assert api["noise"] == 1 and [e["met"] for e in api["expectations"]] == [True, False]
+    assert (result["expectations_met"], result["expectations_total"]) == (1, 2)
     assert result["passages"] == sum(len(s["passages"]) for s in result["sections"].values())
