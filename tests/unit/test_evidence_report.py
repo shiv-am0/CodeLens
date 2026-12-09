@@ -96,8 +96,28 @@ def test_end_to_end_report_on_a_small_repository(tmp_path: Path) -> None:
     result = json.loads(run.stdout)
     api = result["sections"]["api"]
     flagged = {p["path"]: p["flags"] for p in api["passages"]}
-    # Selection never offers lock files; the demoted test file still fills a slot and counts as noise.
-    assert "package-lock.json" not in flagged and flagged["tests/test_routes.py"] == ["test"]
-    assert api["noise"] == 1 and [e["met"] for e in api["expectations"]] == [True, False]
+    # Selection offers api neither lock files nor tests, so the second expectation cannot be met.
+    assert "package-lock.json" not in flagged and "tests/test_routes.py" not in flagged
+    assert api["noise"] == 0 and [e["met"] for e in api["expectations"]] == [True, False]
     assert (result["expectations_met"], result["expectations_total"]) == (1, 2)
     assert result["passages"] == sum(len(s["passages"]) for s in result["sections"].values())
+
+
+@pytest.mark.parametrize(
+    ("text", "share"),
+    [
+        ('package main\n\nimport (\n\t"fmt"\n\t"os"\n)\n\nfunc main() {}\n', 5 / 6),
+        ("use std::io;\nuse axum::{\n    Router,\n};\n\nfn main() {}\n", 4 / 5),
+        ("package shop;\nimport java.util.List;\npublic class Cart {}\n", 2 / 3),
+    ],
+)
+def test_import_share_understands_go_rust_and_java(text: str, share: float) -> None:
+    assert report.import_share(text) == share
+
+
+def test_import_heavy_passages_count_for_expectations_but_misleading_ones_do_not() -> None:
+    main_go = passage("main.go", 'import (\n\t"a"\n\t"b"\n\t"c"\n)\nfunc main() {}\n')
+    fixture = passage("internal/api/routes_test.go", 'r.GET("/widgets", h)\n')
+    keyword_list = passage("context.py", f'("Document...", "{SECTIONS["api"][1]}")')
+    assert report.flags(main_go) == ["imports"]
+    assert report.useful("api", [main_go, fixture, keyword_list]) == [main_go]

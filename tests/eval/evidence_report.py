@@ -5,6 +5,8 @@ on a snapshot and never calls a provider. Run it before and after a selection
 change and compare the two scores.
 
     python tests/eval/evidence_report.py                            # capture this checkout
+    python tests/eval/evidence_report.py --suite all                # this repo + Go, Java, Rust fixtures
+    python tests/eval/evidence_report.py --suite go                 # one suite, with per-passage detail
     python tests/eval/evidence_report.py --repo PATH --no-cases     # any local directory
     python tests/eval/evidence_report.py --home DIR --session SID   # existing store, read-only
 
@@ -32,9 +34,24 @@ from codelens.persistence import session
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CASES = Path(__file__).with_name("codelens_cases.json")
-LOCK_FILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "Cargo.lock"}
-TEST_DIRS = {"tests", "test", "__tests__"}
-IMPORT = re.compile(r"\s*(from\s+\S+\s+import\b|import\s|const\s+\w+\s*=\s*require\()")
+FIXTURES = Path(__file__).with_name("fixtures")
+# Each suite is a repository and the expectations written for it.
+SUITES = {
+    "codelens": (ROOT, DEFAULT_CASES),
+    "go": (FIXTURES / "go", Path(__file__).with_name("go_cases.json")),
+    "java": (FIXTURES / "java", Path(__file__).with_name("java_cases.json")),
+    "rust": (FIXTURES / "rust", Path(__file__).with_name("rust_cases.json")),
+}
+# These path and import rules are kept separate from codelens.context on purpose,
+# so a classification bug there cannot hide itself from this yardstick.
+LOCK_FILES = {"package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "go.sum", "gradle.lockfile"}
+TEST_DIRS = {"tests", "test", "__tests__", "spec"}
+TEST_CLASS = re.compile(r"[A-Z]\w*(Test|Tests|Spec)\.(java|kt|scala|cs)$")
+# Python, JS/TS, Java/Kotlin (package/import), Go, Rust (use/mod), C/C++, C#.
+IMPORT = re.compile(
+    r"\s*(from\s+\S+\s+import\b|import\b|package\s+[\w.]+\s*;?\s*$|use\s+[\w:{]|mod\s+\w+\s*;"
+    r"|#include\b|using\s+[\w.]+\s*;|const\s+\w+\s*=\s*require\()"
+)
 # Strings CodeLens itself sends as instructions. Finding them in a passage means
 # the model is being shown its own prompt instead of the repository's code.
 PROMPT_TEXT = [text for pair in SECTIONS.values() for text in pair]
@@ -48,7 +65,8 @@ def is_lock(path: str) -> bool:
 def is_test(path: str) -> bool:
     *folders, name = path.split("/")
     return (
-        any(folder in TEST_DIRS for folder in folders)
+        any(folder in TEST_DIRS or folder.endswith(".Tests") for folder in folders)
+        or TEST_CLASS.match(name)
         or name.startswith("test_")
         or name.endswith(("_test.py", "_test.go"))
         or ".test." in name
@@ -65,17 +83,23 @@ def is_doc(path: str) -> bool:
 def import_share(text: str) -> float:
     """Fraction of non-blank lines that belong to import statements.
 
-    A line ending in "(" after `from x import` opens a multi-line import; the
-    lines up to the closing ")" count as imports too.
+    An import line ending in "(" or "{" opens a multi-line import (Python's
+    `from x import (`, Go's `import (`, Rust's `use x::{`); the lines up to the
+    closing bracket count as imports too.
     """
     lines = [line for line in text.splitlines() if line.strip()]
     if not lines:
         return 0.0
-    count, open_paren = 0, False
+    count, closer = 0, ""
     for line in lines:
-        if open_paren or IMPORT.match(line):
+        stripped = line.strip()
+        if closer:
             count += 1
-            open_paren = (open_paren or line.rstrip().endswith("(")) and ")" not in line
+            closer = "" if closer in stripped else closer
+        elif IMPORT.match(line):
+            count += 1
+            if stripped.endswith(("(", "{")):
+                closer = ")" if stripped.endswith("(") else "}"
     return count / len(lines)
 
 
@@ -104,6 +128,16 @@ def met(expectation: dict[str, str], evidence: list[Evidence]) -> bool:
     )
 
 
+def useful(section: str, evidence: list[Evidence]) -> list[Evidence]:
+    """Passages that may meet an expectation.
+
+    Misleading passages cannot: a keyword list that happens to live in the expected
+    file must not count as the model seeing that code. A passage heavy with imports
+    still counts as noise, but when it contains the expected code, the model sees it.
+    """
+    return [item for item in evidence if not is_noise(section, [f for f in flags(item) if f != "imports"])]
+
+
 def report(db: sqlite3.Connection, snapshot: str, budget: int, cases: dict[str, Any]) -> dict[str, Any]:
     sections: dict[str, Any] = {}
     for section in SECTIONS:
@@ -118,11 +152,8 @@ def report(db: sqlite3.Connection, snapshot: str, budget: int, cases: dict[str, 
             }
             for item in evidence
         ]
-        # Only useful passages can meet an expectation: a keyword list that happens to
-        # live in the expected file must not count as the model seeing that code.
-        useful = [item for item in evidence if not is_noise(section, flags(item))]
         expectations = [
-            {**expectation, "met": met(expectation, useful)}
+            {**expectation, "met": met(expectation, useful(section, evidence))}
             for expectation in cases.get("sections", {}).get(section, [])
         ]
         sections[section] = {
@@ -168,11 +199,29 @@ def read_only(path: Path) -> sqlite3.Connection:
     return db
 
 
+def run(
+    repo: Path | None, home: Path | None, sid: str | None, budget: int, cases: dict[str, Any]
+) -> dict[str, Any]:
+    """Score one snapshot: a fresh capture of `repo`, or session `sid` in an existing store."""
+    with tempfile.TemporaryDirectory() as tmp:
+        if home:
+            store = home / "data" / "codelens.sqlite3"
+        else:
+            temp = Path(tmp)
+            locations = Locations(temp / "data", temp / "config", temp / "cache")
+            sid = Browser(offline=True, locations=locations).open(str(repo))["session_id"]
+            store = locations.data / "codelens.sqlite3"
+        db = read_only(store)
+        try:
+            return report(db, session(db, sid)["snapshot_id"], budget, cases)
+        finally:
+            db.close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    parser.add_argument(
-        "--repo", type=Path, default=ROOT, help="local directory to capture (default: this repo)"
-    )
+    parser.add_argument("--suite", choices=[*SUITES, "all"], help="a built-in repository and its cases")
+    parser.add_argument("--repo", type=Path, help="local directory to capture (default: this repo)")
     parser.add_argument("--home", type=Path, help="existing CODELENS_HOME to read instead of capturing")
     parser.add_argument("--session", help="session ID inside --home")
     parser.add_argument("--input-bytes", type=int, default=12000, help="evidence budget, as in settings")
@@ -182,27 +231,51 @@ def main() -> None:
     args = parser.parse_args()
     if bool(args.home) != bool(args.session):
         parser.error("--home and --session go together.")
-    cases = {} if args.no_cases else json.loads(args.cases.read_text())
+    if args.suite and (args.repo or args.home):
+        parser.error("--suite cannot be combined with --repo or --home.")
 
-    with tempfile.TemporaryDirectory() as tmp:
-        if args.home:
-            store = args.home / "data" / "codelens.sqlite3"
-            sid = args.session
+    if args.suite == "all":
+        results = {
+            name: run(repo, None, None, args.input_bytes, json.loads(cases.read_text()))
+            for name, (repo, cases) in SUITES.items()
+        }
+        if args.json:
+            json.dump(results, sys.stdout, indent=2)
+            print()
         else:
-            temp = Path(tmp)
-            locations = Locations(temp / "data", temp / "config", temp / "cache")
-            sid = Browser(offline=True, locations=locations).open(str(args.repo))["session_id"]
-            store = locations.data / "codelens.sqlite3"
-        db = read_only(store)
-        try:
-            result = report(db, session(db, sid)["snapshot_id"], args.input_bytes, cases)
-        finally:
-            db.close()
+            summary(results)
+        return
+    repo, cases_file = SUITES[args.suite] if args.suite else (args.repo or ROOT, args.cases)
+    cases = {} if args.no_cases else json.loads(cases_file.read_text())
+    result = run(repo, args.home, args.session, args.input_bytes, cases)
     if args.json:
         json.dump(result, sys.stdout, indent=2)
         print()
     else:
         show(result)
+
+
+def summary(results: dict[str, dict[str, Any]]) -> None:
+    """One line per suite and section, then the totals."""
+    names = list(SECTIONS)
+    print(f"{'suite':<10}" + "".join(f"{n[:8]:>10}" for n in names) + f"{'met':>8}{'noise':>9}")
+    for suite, result in results.items():
+        cells = []
+        for n in names:
+            section = result["sections"][n]
+            hits = sum(e["met"] for e in section["expectations"])
+            cells.append(f"{hits}/{len(section['expectations'])}")
+        met = f"{result['expectations_met']}/{result['expectations_total']}"
+        print(
+            f"{suite:<10}"
+            + "".join(f"{c:>10}" for c in cells)
+            + f"{met:>8}{result['noise']:>5}/{result['passages']}"
+        )
+    met = sum(r["expectations_met"] for r in results.values())
+    total = sum(r["expectations_total"] for r in results.values())
+    noise = sum(r["noise"] for r in results.values())
+    passages = sum(r["passages"] for r in results.values())
+    print(f"Total: expectations met {met}/{total}, noise passages {noise}/{passages}")
 
 
 if __name__ == "__main__":

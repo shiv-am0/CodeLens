@@ -26,7 +26,9 @@ from codelens.domain import Evidence, GenerationError, Locations
 KEYWORDS = "route router endpoint schema\n" * 3
 
 
-def evidence_paths(tmp_path: Path, files: dict[str, str], section: str) -> list[str]:
+def evidence_paths(
+    tmp_path: Path, files: dict[str, str], section: str, question: str | None = None
+) -> list[str]:
     """Capture `files` as a local repository and return the paths `section` would cite, in order."""
     repo = tmp_path / "repo"
     for name, text in files.items():
@@ -37,7 +39,7 @@ def evidence_paths(tmp_path: Path, files: dict[str, str], section: str) -> list[
     sid = Browser(offline=True, locations=locations).open(str(repo))["session_id"]
     with persistence.connect(locations) as db:
         snapshot = persistence.session(db, sid)["snapshot_id"]
-        _, evidence = request(db, snapshot, section, None, [], 12000)
+        _, evidence = request(db, snapshot, section, question, [], 12000)
     return [item["path"] for item in evidence]
 
 
@@ -70,21 +72,33 @@ def test_kind_classifies_paths(path: str, expected: str) -> None:
     assert kind(path) == expected
 
 
-def test_code_outranks_denser_tests_and_docs_and_lock_files_are_never_evidence(tmp_path: Path) -> None:
-    files = {
-        "routes.py": '@router.get("/items")\ndef items(): ...\n',
-        "tests/test_routes.py": KEYWORDS,
-        "docs/NOTES.md": KEYWORDS,
-        "package-lock.json": KEYWORDS * 5,
-        "unrelated.py": "x = 1\n",
-    }
-    # Demoted files keep their score order among themselves; files matching nothing come last.
-    assert evidence_paths(tmp_path, files, "api") == [
+FILES = {
+    "routes.py": '@router.get("/items")\ndef items(): ...\n',
+    "tests/test_routes.py": KEYWORDS,
+    "docs/NOTES.md": KEYWORDS,
+    "package-lock.json": KEYWORDS * 5,
+    "unrelated.py": "x = 1\n",
+}
+
+
+def test_code_outranks_denser_docs_and_tests_and_lock_files_are_skipped(tmp_path: Path) -> None:
+    # Docs follow code; files matching nothing come last; tests and lock files never appear.
+    assert evidence_paths(tmp_path, FILES, "api") == ["routes.py", "docs/NOTES.md", "unrelated.py"]
+
+
+def test_chat_keeps_tests_after_code_in_score_order(tmp_path: Path) -> None:
+    question = "route router endpoint schema"
+    assert evidence_paths(tmp_path, FILES, "chat", question) == [
         "routes.py",
         "tests/test_routes.py",
         "docs/NOTES.md",
         "unrelated.py",
     ]
+
+
+@pytest.mark.parametrize(("section", "kept"), [("api", False), ("database", False), ("folders", True)])
+def test_tests_are_kept_only_where_they_are_the_point(tmp_path: Path, section: str, kept: bool) -> None:
+    assert ("tests/test_routes.py" in evidence_paths(tmp_path, FILES, section)) is kept
 
 
 def test_suggestions_rank_tests_as_code(tmp_path: Path) -> None:
@@ -132,6 +146,33 @@ def test_keywords_match_only_at_the_start_of_a_word(term: str, text: str, found:
         ("readme", "Run pip install codelens first.\n"),
         ("suggestions", "# TODO: handle retries\n"),
         ("suggestions", "except Exception as exc:\n"),
+        # Java and Spring
+        ("architecture", "    public static void main(String[] args) {\n"),
+        ("architecture", "@SpringBootApplication\n"),
+        ("api", '    @GetMapping("/{id}")\n'),
+        ("api", '@RequestMapping("/items")\n'),
+        ("api", "    @GET\n"),
+        ("database", "@Entity\n"),
+        ("database", "    @ManyToOne\n"),
+        ("suggestions", "        } catch (Exception e) {\n"),
+        ("suggestions", "            e.printStackTrace();\n"),
+        # Go
+        ("architecture", "func main() {\n"),
+        ("api", '\tr.GET("/items", listItems(db))\n'),
+        ("api", '\thttp.HandleFunc("/health", health)\n'),
+        ("database", '\tName string `gorm:"size:200"`\n'),
+        ("database", "\t_ = db.AutoMigrate(&Item{})\n"),
+        ("suggestions", "\t\tpanic(err)\n"),
+        ("suggestions", "\t_ = c.ShouldBindJSON(&order)\n"),
+        ("suggestions", "\t// TODO: paginate\n"),
+        # Rust
+        ("architecture", "#[tokio::main]\nasync fn main() {\n"),
+        ("api", '        .route("/items", get(list_items))\n'),
+        ("api", '#[get("/items")]\n'),
+        ("database", "#[derive(Serialize, sqlx::FromRow)]\n"),
+        ("database", "diesel::table! {\n"),
+        ("suggestions", "    let pool = connect(url).await.unwrap();\n"),
+        ("suggestions", '    todo!("orders")\n'),
     ],
 )
 def test_signals_recognize_definitions(section: str, sample: str) -> None:
@@ -145,6 +186,11 @@ def test_signals_recognize_definitions(section: str, sample: str) -> None:
         "import argparse\n",
         "from sqlalchemy.orm import mapped_column\n",
         "model migration create table primary foreign sqlalchemy schema.sql\n",
+        "import org.springframework.web.bind.annotation.GetMapping;\n",
+        "import jakarta.persistence.Entity;\n",
+        '\t"github.com/gin-gonic/gin"\n',
+        "use axum::routing::{get, post};\n",
+        "use sqlx::FromRow;\n",
     ],
 )
 def test_imports_and_keyword_lists_are_not_definitions(sample: str) -> None:

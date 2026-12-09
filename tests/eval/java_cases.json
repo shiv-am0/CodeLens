@@ -1,0 +1,34 @@
+{
+  "description": "Expectations for tests/eval/fixtures/java, a Spring Boot + JPA service. Traps: a long import block above the controller methods, a fake /widgets controller in a test, and a keyword-dense docs/NOTES.md.",
+  "sections": {
+    "overview": [
+      {"path": "README.md", "why": "the project's own description"},
+      {"path": "pom.xml", "contains": "<artifactId>", "why": "the build and its dependencies"}
+    ],
+    "architecture": [
+      {"path": "*/ShopApplication.java", "contains": "public static void main", "why": "the entry point"},
+      {"path": "pom.xml", "contains": "spring-boot-starter-web", "why": "the frameworks in use"}
+    ],
+    "folders": [
+      {"path": "src/*", "why": "the application source"}
+    ],
+    "api": [
+      {"path": "*/web/ItemController.java", "contains": "@GetMapping", "why": "the real endpoints, not the imports above them"}
+    ],
+    "database": [
+      {"path": "*/model/Item.java", "contains": "@Entity", "why": "the JPA entity"},
+      {"path": "*/db/migration/*.sql", "contains": "CREATE TABLE", "why": "the Flyway schema"}
+    ],
+    "diagram": [
+      {"path": "*/ShopApplication.java", "contains": "SpringApplication.run", "why": "where the flow starts"},
+      {"path": "*/web/ItemController.java", "contains": "@GetMapping", "why": "the endpoints the flow reaches"}
+    ],
+    "readme": [
+      {"path": "README.md", "why": "existing usage notes"},
+      {"path": "pom.xml", "why": "the build tool and coordinates"}
+    ],
+    "suggestions": [
+      {"path": "*/service/ItemService.java", "contains": "catch (Exception e)", "why": "a swallowed exception"}
+    ]
+  }
+}
