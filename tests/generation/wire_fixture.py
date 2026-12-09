@@ -52,6 +52,8 @@ class Transport:
             raise HTTPError(request.full_url, 429, "rate limited", {}, None)
         first = "flowchart TD\nA-->B\n%% " if "raw Mermaid" in system else "Observation "
         last = "[E999]" if mode == "citation" else "[E1]"
+        if mode == "uncited" and "Document evidenced routes" in system:
+            last = "in routes.py"  # Names a file but carries no [E1] label, so validation fails.
         if request.full_url.endswith("/api/chat"):
             assert "Authorization" not in request.headers and body["options"]["num_predict"] > 0
             packets = [

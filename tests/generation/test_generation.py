@@ -10,6 +10,7 @@ import pytest
 
 from codelens import persistence
 from codelens.application import Browser
+from codelens.context import SECTIONS
 from codelens.domain import Capture, File, Locations
 
 
@@ -25,7 +26,7 @@ def workspace(tmp_path):
     (repo / "main.py").write_text("from services import start\nstart()\n")
     (repo / "README.md").write_text("Run python main.py\n")
 
-    def cli(*args, code=0, env=None, raw=False):
+    def cli(*args, code=0, env=None, raw=False, full=False):
         child = {
             "PATH": os.defpath,
             "PYTHONPATH": str(guard),
@@ -42,6 +43,8 @@ def workspace(tmp_path):
             timeout=20,
         )
         assert result.returncode == code, (result.stdout, result.stderr)
+        if full:  # Both streams, for commands that print JSON and also fail.
+            return result
         if code:
             return result.stderr
         return result.stdout if raw else json.loads(result.stdout)
@@ -58,7 +61,8 @@ def test_eight_sections_cache_chat_and_frozen_exports(workspace, tmp_path):
     assert b"429" in cli("analyze", sid, "--all", env={**auth, "FAIL": "api"}, code=1)
     result = cli("analyze", sid, "--all", "--json", env=auth)
     assert len(result) == 8
-    assert [r["section"] for r in result if r["cached"]] == ["overview", "architecture", "folders"]
+    # The rate-limited run still completed every section except api, so only api is regenerated.
+    assert [r["section"] for r in result if not r["cached"]] == ["api"]
     assert len((tmp_path / "calls").read_text().splitlines()) == 9
     saved = cli("show", sid, "api", "--json")
     assert (
@@ -123,6 +127,31 @@ def test_cancellation_crash_and_invalid_responses(workspace):
     assert saved["usage"] == {"eval_count": 3}
     assert cli("show", sid, "api", "--version", str(partial["id"]), "--json") == partial
     assert b"Offline" in cli("ask", sid, "widgets?", "--offline", code=4)
+
+
+def test_analyze_all_continues_past_a_failed_section(workspace, tmp_path):
+    repo, cli = workspace
+    sid = cli("open", str(repo), "--json")["session_id"]
+    cli("setup", "--provider", "ollama", "--model", "fixture-local", "--json")
+    # Offline applies to every section, so it still aborts the whole run with exit code 4.
+    stopped = cli("analyze", sid, "--all", "--offline", "--json", code=4, full=True)
+    assert b"Offline" in stopped.stderr and stopped.stdout == b""
+    assert not (tmp_path / "calls").exists()
+    # Only api returns an answer without [E1] labels; the other seven still complete.
+    run = cli("analyze", sid, "--all", "--json", env={"FAIL": "uncited"}, code=1, full=True)
+    results = json.loads(run.stdout)
+    assert [r["section"] for r in results] == list(SECTIONS)
+    failed = [r for r in results if r["status"] == "failed"]
+    assert [r["section"] for r in failed] == ["api"] and "citations" in failed[0]["error"]
+    assert all(r["status"] == "complete" for r in results if r["section"] != "api")
+    assert b"api: failed: Response needs valid supplied citations" in run.stderr
+    assert b"Failed sections: api." in run.stderr
+    assert cli("show", sid, "api", "--offline", "--json")["status"] == "failed"
+    # A plain rerun reuses the seven completed sections and retries only api.
+    again = cli("analyze", sid, "--all", "--json")
+    assert [r["section"] for r in again if not r["cached"]] == ["api"]
+    assert all(r["status"] == "complete" for r in again)
+    assert len((tmp_path / "calls").read_text().splitlines()) == 9
 
 
 def test_upgrade_real_v1_store(tmp_path):
