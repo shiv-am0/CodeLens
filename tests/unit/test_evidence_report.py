@@ -1,0 +1,97 @@
+"""The evidence report is the yardstick for selection changes, so its own rules are tested."""
+
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+from codelens.domain import Evidence
+
+SCRIPT = Path(__file__).resolve().parents[1] / "eval" / "evidence_report.py"
+
+
+def load() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("evidence_report", SCRIPT)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+report = load()
+
+
+def passage(path: str, text: str = "x = 1\n") -> Evidence:
+    return {"label": "E1", "path": path, "start": 1, "end": 1, "chunk_id": 1, "text": text}
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("frontend/package-lock.json", ["lock"]),
+        ("vendor/app.min.js", ["lock"]),
+        ("tests/unit/test_api.py", ["test"]),
+        ("backend/conftest.py", ["test"]),
+        ("web/src/api.spec.ts", ["test"]),
+        ("docs/PLAN.md", ["doc"]),
+        ("README.md", []),
+        ("src/app/routes.py", []),
+    ],
+)
+def test_path_flags(path: str, expected: list[str]) -> None:
+    assert report.flags(passage(path)) == expected
+
+
+def test_multi_line_imports_count_as_imports() -> None:
+    text = "from a import (\n    b,\n    c,\n)\nimport os\n\nrouter = APIRouter()\n"
+    assert report.import_share(text) == 5 / 6
+    assert "imports" in report.flags(passage("routes.py", text))
+    assert "imports" not in report.flags(passage("routes.py", "import os\n@router.get('/a')\ndef a(): ...\n"))
+
+
+def test_codelens_prompt_text_is_flagged() -> None:
+    assert report.flags(passage("context.py", '"api": ("x", "route router endpoint schema serializer')) == []
+    keywords = "route router endpoint schema serializer fastapi app.get app.post urlpatterns"
+    assert report.flags(passage("context.py", f'("Document...", "{keywords}")')) == ["prompt"]
+
+
+def test_tests_are_noise_except_for_suggestions() -> None:
+    assert report.is_noise("api", ["test"]) and not report.is_noise("suggestions", ["test"])
+    assert report.is_noise("suggestions", ["lock"]) and not report.is_noise("overview", ["doc"])
+
+
+def test_expectation_needs_matching_path_and_text() -> None:
+    evidence = [passage("backend/app/api/routes.py", "@router.get('/a')\n")]
+    assert report.met({"path": "backend/*/routes.py", "contains": "@router."}, evidence)
+    assert not report.met({"path": "backend/*/routes.py", "contains": "@app.command"}, evidence)
+    assert not report.met({"path": "src/*", "contains": ""}, evidence)
+
+
+def test_end_to_end_report_on_a_small_repository(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    (repo / "tests").mkdir(parents=True)
+    (repo / "routes.py").write_text(
+        "from fastapi import APIRouter\n\n@router.get('/items')\ndef items(): ...\n"
+    )
+    (repo / "tests" / "test_routes.py").write_text("@router.get('/fake')\n")
+    (repo / "package-lock.json").write_text('{"route": "router endpoint"}\n')
+    cases = tmp_path / "cases.json"
+    cases.write_text(json.dumps({"sections": {"api": [{"path": "routes.py", "contains": "@router.get"}]}}))
+    run = subprocess.run(
+        [sys.executable, str(SCRIPT), "--repo", str(repo), "--cases", str(cases), "--json"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    )
+    result = json.loads(run.stdout)
+    api = result["sections"]["api"]
+    flagged = {p["path"]: p["flags"] for p in api["passages"]}
+    assert flagged["package-lock.json"] == ["lock"] and flagged["tests/test_routes.py"] == ["test"]
+    assert api["noise"] == 2 and api["expectations"][0]["met"]
+    assert result["expectations_met"] == result["expectations_total"] == 1
+    assert result["passages"] == sum(len(s["passages"]) for s in result["sections"].values())

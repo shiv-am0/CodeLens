@@ -1,0 +1,43 @@
+{
+  "description": "What each analysis section should be shown when CodeLens analyzes this repository. A check is met when some passage's path matches `path` (fnmatch, so * also crosses folders) and its text contains `contains`. Update these when the code they point at moves.",
+  "sections": {
+    "overview": [
+      {"path": "README.md", "why": "the project's own description"},
+      {"path": "pyproject.toml", "contains": "dependencies", "why": "the Python package and its stack"}
+    ],
+    "architecture": [
+      {"path": "pyproject.toml", "contains": "[project.scripts]", "why": "the CLI entry point"},
+      {"path": "src/codelens/cli.py", "contains": "def main", "why": "where CLI execution starts"},
+      {"path": "backend/app/main.py", "contains": "include_router", "why": "the hosted API wiring"},
+      {"path": "docker-compose.yml", "contains": "services:", "why": "the deployed services"}
+    ],
+    "folders": [
+      {"path": "src/*", "why": "the local package"},
+      {"path": "backend/*", "why": "the hosted backend"},
+      {"path": "frontend/*", "why": "the hosted frontend"},
+      {"path": "tests/*", "why": "the package tests"}
+    ],
+    "api": [
+      {"path": "backend/app/api/routes.py", "contains": "@router.", "why": "real route definitions, not the imports above them"},
+      {"path": "backend/app/api/admin_routes.py", "contains": "@router.", "why": "real admin route definitions"},
+      {"path": "src/codelens/cli.py", "contains": "@app.command", "why": "the CLI commands are the local package's interface"}
+    ],
+    "database": [
+      {"path": "src/codelens/persistence.py", "contains": "CREATE TABLE", "why": "the local SQLite schema"},
+      {"path": "backend/app/models/*.py", "contains": "mapped_column", "why": "the hosted SQLAlchemy models"},
+      {"path": "backend/database/versions/*.py", "contains": "op.create_table", "why": "an Alembic migration"}
+    ],
+    "diagram": [
+      {"path": "src/codelens/cli.py", "contains": "@app.command", "why": "the local CLI flow"},
+      {"path": "backend/app/main.py", "contains": "include_router", "why": "the hosted API flow"}
+    ],
+    "readme": [
+      {"path": "README.md", "why": "existing usage documentation"},
+      {"path": "pyproject.toml", "contains": "[project.scripts]", "why": "the installed command name"}
+    ],
+    "suggestions": [
+      {"path": "src/codelens/*", "why": "the actively developed code"},
+      {"path": "tests/*", "why": "test coverage informs improvement suggestions"}
+    ]
+  }
+}
