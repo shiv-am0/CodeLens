@@ -121,7 +121,7 @@ def test_suggestions_rank_tests_as_code(tmp_path: Path) -> None:
     ],
 )
 def test_keywords_match_only_at_the_start_of_a_word(term: str, text: str, found: bool) -> None:
-    assert bool(word(term).search(text)) is found
+    assert bool(word(term).pattern.search(text)) is found
 
 
 @pytest.mark.parametrize(
@@ -312,3 +312,26 @@ def test_route_passage_shows_routes_even_below_a_long_import_block(tmp_path: Pat
         sid = persistence.sessions(db, 1, 0)[0]["session_id"]
         _, evidence = request(db, persistence.session(db, sid)["snapshot_id"], "api", None, [], 12000)
     assert '@router.get("/items")' in evidence[0]["text"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "router = APIRouter()\nrouter.get('/a')\n",
+        "from fastapi import APIRouter\nimport router\n",
+        "ROUTER ENDPOINT Route\n",
+        "myrouter.endpoint = schema\n",
+        "x = 1\n",
+        "",
+    ],
+)
+def test_substring_shortcut_never_changes_a_score(text: str) -> None:
+    """score() skips the regex for keywords whose plain text is absent; the result must match
+    counting every keyword's regex over the non-import lines, as before the shortcut."""
+    terms = [word(t) for t in ("route", "router", "endpoint", "schema", "missing")]
+    rows = text.lower().split("\n")
+    body = "\n".join(row for row, skip in zip(rows, importing(rows), strict=True) if not skip)
+    expected = sum(
+        4 * bool(t.pattern.search("api/routes.py")) + min(3, len(t.pattern.findall(body))) for t in terms
+    )
+    assert score("api/routes.py", text, terms, []) == expected

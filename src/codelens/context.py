@@ -5,7 +5,7 @@ import json
 import re
 import sqlite3
 from collections.abc import Sequence
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 from .domain import Evidence, GenerationError, Message
 from .retrieval import lines
@@ -202,16 +202,28 @@ def importing(rows: Sequence[str]) -> list[bool]:
     return marks
 
 
-def value(row: str, terms: Sequence[re.Pattern[str]], signals: Sequence[re.Pattern[str]]) -> int:
+class Word(NamedTuple):
+    """A keyword and its compiled pattern. The plain text allows a fast substring
+    check before the slower regex: the pattern cannot match where the text is absent."""
+
+    text: str
+    pattern: re.Pattern[str]
+
+
+def word(term: str) -> Word:
+    """Match `term` only where a word starts, so "main" finds main.py and app_main but not domain."""
+    return Word(term, re.compile(r"(?<![a-z0-9])" + re.escape(term)))
+
+
+def value(row: str, terms: Sequence[Word], signals: Sequence[re.Pattern[str]]) -> int:
     """Worth of one line as evidence: 6 per code-shape signal it matches plus at most 2
     for keywords, so a line listing many keywords counts no more than ordinary code."""
-    keywords = sum(bool(t.search(row.lower())) for t in terms)
+    lower = row.lower()
+    keywords = sum(bool(t.pattern.search(lower)) for t in terms)
     return 6 * sum(bool(s.search(row)) for s in signals) + min(2, keywords)
 
 
-def window(
-    rows: Sequence[str], terms: Sequence[re.Pattern[str]], signals: Sequence[re.Pattern[str]]
-) -> tuple[int, int]:
+def window(rows: Sequence[str], terms: Sequence[Word], signals: Sequence[re.Pattern[str]]) -> tuple[int, int]:
     """Return [first, last) of the run of up to WINDOW lines worth the most as evidence.
 
     Lines are scored by `value`. Import lines are worth nothing, so the window
@@ -236,18 +248,19 @@ def window(
     return first, first + WINDOW
 
 
-def word(term: str) -> re.Pattern[str]:
-    """Match `term` only where a word starts, so "main" finds main.py and app_main but not domain."""
-    return re.compile(r"(?<![a-z0-9])" + re.escape(term))
-
-
-def score(path: str, text: str, terms: Sequence[re.Pattern[str]], signals: Sequence[re.Pattern[str]]) -> int:
+def score(path: str, text: str, terms: Sequence[Word], signals: Sequence[re.Pattern[str]]) -> int:
     """Rank one chunk: +4 per keyword in its path, up to +3 per keyword in its text
     outside import lines, and +6 for each code-shape signal hit, counting at most
     three hits per signal."""
-    rows = text.lower().split("\n")
-    body = "\n".join(row for row, skip in zip(rows, importing(rows), strict=True) if not skip)
-    keywords = sum(4 * bool(t.search(path.lower())) + min(3, len(t.findall(body))) for t in terms)
+    lower = text.lower()
+    keywords = sum(4 * bool(t.pattern.search(path.lower())) for t in terms)
+    # Most keywords are absent from most chunks: a substring check rules them out
+    # cheaply, and import lines only need finding when some keyword is present.
+    present = [t for t in terms if t.text in lower]
+    if present:
+        rows = lower.split("\n")
+        body = "\n".join(row for row, skip in zip(rows, importing(rows), strict=True) if not skip)
+        keywords += sum(min(3, len(t.pattern.findall(body))) for t in present)
     return keywords + sum(6 * min(3, len(s.findall(text))) for s in signals)
 
 
@@ -272,7 +285,7 @@ def policy(section: str) -> Tests:
 def ranked(
     db: sqlite3.Connection,
     snapshot: str,
-    words: Sequence[re.Pattern[str]],
+    words: Sequence[Word],
     tests: Tests,
     shapes: Sequence[re.Pattern[str]] = (),
 ) -> list[sqlite3.Row]:
