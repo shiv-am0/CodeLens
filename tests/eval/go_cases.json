@@ -1,0 +1,34 @@
+{
+  "description": "Expectations for tests/eval/fixtures/go, a gin + GORM service. Traps: a long import block above the routes, a fake /widgets router in routes_test.go, go.sum, and a keyword-dense docs/DESIGN.md.",
+  "sections": {
+    "overview": [
+      {"path": "README.md", "why": "the project's own description"},
+      {"path": "go.mod", "contains": "module example.com/shop", "why": "module name and dependencies"}
+    ],
+    "architecture": [
+      {"path": "main.go", "contains": "func main()", "why": "the entry point"},
+      {"path": "main.go", "contains": "api.Register", "why": "how the server is wired"}
+    ],
+    "folders": [
+      {"path": "internal/*", "why": "the application packages"}
+    ],
+    "api": [
+      {"path": "internal/api/routes.go", "contains": "r.GET(\"/items\"", "why": "the real route table, not the imports above it"}
+    ],
+    "database": [
+      {"path": "internal/store/models.go", "contains": "gorm:\"", "why": "GORM models"},
+      {"path": "migrations/*.sql", "contains": "CREATE TABLE", "why": "the schema"}
+    ],
+    "diagram": [
+      {"path": "main.go", "contains": "func main()", "why": "where the flow starts"},
+      {"path": "internal/api/routes.go", "contains": "r.GET(", "why": "the routes the flow reaches"}
+    ],
+    "readme": [
+      {"path": "README.md", "why": "existing usage notes"},
+      {"path": "go.mod", "why": "the module and Go version"}
+    ],
+    "suggestions": [
+      {"path": "internal/store/models.go", "contains": "panic(err)", "why": "a crash on a connection error"}
+    ]
+  }
+}

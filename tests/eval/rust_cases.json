@@ -1,0 +1,34 @@
+{
+  "description": "Expectations for tests/eval/fixtures/rust, an axum + sqlx service. Traps: a long use block above the router, a fake /widgets router in tests/api.rs, Cargo.lock, and a keyword-dense docs/DESIGN.md.",
+  "sections": {
+    "overview": [
+      {"path": "README.md", "why": "the project's own description"},
+      {"path": "Cargo.toml", "contains": "[package]", "why": "the crate and its dependencies"}
+    ],
+    "architecture": [
+      {"path": "src/main.rs", "contains": "async fn main", "why": "the entry point"},
+      {"path": "Cargo.toml", "contains": "[dependencies]", "why": "the frameworks in use"}
+    ],
+    "folders": [
+      {"path": "src/*", "why": "the application source"}
+    ],
+    "api": [
+      {"path": "src/routes.rs", "contains": ".route(\"/items\"", "why": "the real route table, not the use block above it"}
+    ],
+    "database": [
+      {"path": "src/db.rs", "contains": "FromRow", "why": "the sqlx row type"},
+      {"path": "migrations/*.sql", "contains": "CREATE TABLE", "why": "the schema"}
+    ],
+    "diagram": [
+      {"path": "src/main.rs", "contains": "fn main", "why": "where the flow starts"},
+      {"path": "src/routes.rs", "contains": ".route(", "why": "the routes the flow reaches"}
+    ],
+    "readme": [
+      {"path": "README.md", "why": "existing usage notes"},
+      {"path": "Cargo.toml", "why": "the crate name and edition"}
+    ],
+    "suggestions": [
+      {"path": "src/db.rs", "contains": ".unwrap()", "why": "panics on database errors"}
+    ]
+  }
+}
