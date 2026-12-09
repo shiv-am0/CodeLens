@@ -10,8 +10,8 @@ import pytest
 
 from codelens import persistence
 from codelens.application import Browser
-from codelens.context import SECTIONS
-from codelens.domain import Capture, File, Locations
+from codelens.context import SECTIONS, finish
+from codelens.domain import Capture, Evidence, File, GenerationError, Locations
 
 
 @pytest.fixture
@@ -152,6 +152,45 @@ def test_analyze_all_continues_past_a_failed_section(workspace, tmp_path):
     assert [r["section"] for r in again if not r["cached"]] == ["api"]
     assert all(r["status"] == "complete" for r in again)
     assert len((tmp_path / "calls").read_text().splitlines()) == 9
+
+
+DIAGRAM = "flowchart TD\n    A[Start] --> B[Database]\n    %% [E1]"
+EVIDENCE: list[Evidence] = [
+    {"label": "E1", "path": "main.py", "start": 1, "end": 2, "chunk_id": 1, "text": "start()\n"}
+]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        DIAGRAM,
+        f"```mermaid\n{DIAGRAM}\n```",
+        f"```\n{DIAGRAM}\n```",
+        f"\n  ```mermaid  \r\n{DIAGRAM}\r\n```  \n",
+    ],
+)
+def test_diagram_outer_fence_is_removed_before_validation(reply):
+    assert finish(reply, "diagram", EVIDENCE) == f"{DIAGRAM}\n\n%% [E1] main.py:L1-L2"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        f"```mermaid\n{DIAGRAM}",  # Opening fence only.
+        f"{DIAGRAM}\n```",  # Closing fence only.
+        f"```mermaid\n{DIAGRAM}\n```\n```\nB --> C\n```",  # Two fenced blocks.
+        f"Here is the diagram:\n```mermaid\n{DIAGRAM}\n```",  # Text before the fence.
+        "```python\nflowchart TD\n%% [E1]\n```",  # A fence for another language.
+    ],
+)
+def test_diagram_fences_that_are_not_one_outer_wrapper_still_fail(reply):
+    with pytest.raises(GenerationError, match="raw Mermaid"):
+        finish(reply, "diagram", EVIDENCE)
+
+
+def test_markdown_sections_keep_their_code_fences():
+    reply = "Run it [E1].\n```sh\npython main.py\n```"
+    assert finish(reply, "readme", EVIDENCE).startswith(reply)
 
 
 def test_upgrade_real_v1_store(tmp_path):

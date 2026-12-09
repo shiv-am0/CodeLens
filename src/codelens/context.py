@@ -176,8 +176,25 @@ def request(
     return messages, evidence
 
 
+# One ``` or ```mermaid fence line at the very start and one ``` at the very end.
+# Group 1 is everything between them; a fence left inside it still fails validation.
+MERMAID_FENCE = re.compile(r"\A```[ \t]*(?:mermaid)?[ \t]*\r?\n(.*?)\r?\n```[ \t]*\Z", re.DOTALL)
+
+
+def unfence(text: str) -> str:
+    """Remove a single code fence wrapped around the whole reply, which models add by habit."""
+    match = MERMAID_FENCE.match(text.strip())
+    return match.group(1) if match else text
+
+
 def finish(text: str, section: str, evidence: Sequence[Evidence]) -> str:
-    """Validate citations and append the file/line reference for each cited label."""
+    """Validate citations and append the file/line reference for each cited label.
+
+    Diagram replies are unfenced first, so the stored body is raw Mermaid that
+    `export` can fence itself or write straight to a .mmd file.
+    """
+    if section == "diagram":
+        text = unfence(text)
     labels = set(re.findall(r"\[(E\d+)\]", text))
     known = {item["label"] for item in evidence}
     insufficient = "insufficient evidence" in text.lower()
