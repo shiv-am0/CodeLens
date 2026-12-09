@@ -154,6 +154,22 @@ def test_analyze_all_continues_past_a_failed_section(workspace, tmp_path):
     assert len((tmp_path / "calls").read_text().splitlines()) == 9
 
 
+@pytest.mark.parametrize(
+    ("provider", "env", "usage"),
+    [("openai", {"OPENAI_API_KEY": "fixture"}, {"completion_tokens": 3}), ("ollama", {}, {"eval_count": 3})],
+)
+def test_output_limit_names_the_limit_and_keeps_usage(workspace, provider, env, usage):
+    repo, cli = workspace
+    sid = cli("open", str(repo), "--json")["session_id"]
+    cli("setup", "--provider", provider, "--model", "fixture-model", "--output-tokens", "64", "--json")
+    error = cli("analyze", sid, "--section", "api", env={**env, "FAIL": "length"}, code=1)
+    assert b"reached the output limit of 64 tokens" in error
+    saved = cli("show", sid, "api", "--offline", "--json")
+    # The cut-off attempt is failed, keeps its partial text, and records the tokens it used.
+    assert saved["status"] == "failed" and saved["body"] == "Observation [E1]"
+    assert saved["usage"] == usage and "output limit" in saved["error"]
+
+
 DIAGRAM = "flowchart TD\n    A[Start] --> B[Database]\n    %% [E1]"
 EVIDENCE: list[Evidence] = [
     {"label": "E1", "path": "main.py", "start": 1, "end": 2, "chunk_id": 1, "text": "start()\n"}

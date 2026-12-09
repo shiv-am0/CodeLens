@@ -54,11 +54,12 @@ class Transport:
         last = "[E999]" if mode == "citation" else "[E1]"
         if mode == "uncited" and "Document evidenced routes" in system:
             last = "in routes.py"  # Names a file but carries no [E1] label, so validation fails.
+        reason = "length" if mode == "length" else "stop"  # "length": cut off at the output limit.
         if request.full_url.endswith("/api/chat"):
             assert "Authorization" not in request.headers and body["options"]["num_predict"] > 0
             packets = [
                 {"message": {"content": first}, "done": False},
-                {"message": {"content": last}, "done": True, "done_reason": "stop", "eval_count": 3},
+                {"message": {"content": last}, "done": True, "done_reason": reason, "eval_count": 3},
             ]
             lines = [json.dumps(p) for p in packets]
         else:
@@ -67,7 +68,7 @@ class Transport:
             assert body["stream_options"]["include_usage"] and body["max_completion_tokens"] > 0
             packets = [
                 {"choices": [{"delta": {"content": first}, "finish_reason": None}]},
-                {"choices": [{"delta": {"content": last}, "finish_reason": "stop"}]},
+                {"choices": [{"delta": {"content": last}, "finish_reason": reason}]},
                 {"choices": [], "usage": {"completion_tokens": 3}},
             ]
             lines = ["data: " + json.dumps(p) for p in packets] + ["data: [DONE]"]
