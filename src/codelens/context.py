@@ -106,8 +106,17 @@ def signature(value: Any) -> str:
     return hashlib.sha256(encode(value).encode()).hexdigest()
 
 
-GENERATED = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "Cargo.lock"}
-TEST_FOLDERS = {"tests", "test", "__tests__"}
+# Dependency lock files across ecosystems; any other *.lock name is caught by its suffix.
+GENERATED = {
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "pnpm-lock.yaml",
+    "go.sum",
+    "gradle.lockfile",
+}
+TEST_FOLDERS = {"tests", "test", "__tests__", "spec"}
+# Java, Kotlin, Scala and C# name test classes FooTest, FooTests or FooSpec.
+TEST_CLASS = re.compile(r"[A-Z]\w*(Test|Tests|Spec)\.(java|kt|scala|cs)$")
 
 
 def kind(path: str) -> str:
@@ -117,7 +126,8 @@ def kind(path: str) -> str:
     if name in GENERATED or lower.endswith((".lock", ".min.js", ".min.css")):
         return "generated"
     if (
-        any(folder in TEST_FOLDERS for folder in folders)
+        any(folder in TEST_FOLDERS or folder.endswith(".Tests") for folder in folders)
+        or TEST_CLASS.match(name)
         or lower.startswith("test_")
         or lower.endswith(("_test.py", "_test.go"))
         or ".test." in lower
@@ -131,15 +141,80 @@ def kind(path: str) -> str:
     return "doc" if prose and not lower.startswith("readme") else "code"
 
 
+# Lines that only bring names into scope: Python and JS/TS imports, Java/Kotlin package and
+# import lines, Go import, Rust use/mod/extern crate, C/C++ #include, C# using, Ruby/PHP require.
+IMPORT = re.compile(
+    r"\s*(from\s+\S+\s+import\b|import\b|package\s+[\w.]+\s*;?\s*$|use\s+[\w:\\{]|using\s+[\w.]+\s*;"
+    r"|#include\b|require(_once)?\b|extern\s+crate\b|(pub\s+)?mod\s+\w+\s*;|export\s+.*\bfrom\b"
+    r"|(const|let|var)\s+\w+\s*=\s*require\()"
+)
+WINDOW = 24
+
+
+def importing(rows: Sequence[str]) -> list[bool]:
+    """Mark import lines, including the inside of a multi-line import such as
+    Python's `from x import (`, Go's `import (` or Rust's `use x::{`."""
+    marks: list[bool] = []
+    closer = ""
+    for row in rows:
+        stripped = row.strip()
+        if closer:
+            marks.append(True)
+            if closer in stripped:
+                closer = ""
+            continue
+        found = bool(IMPORT.match(row))
+        marks.append(found)
+        if found and stripped.endswith(("(", "{")):
+            closer = ")" if stripped.endswith("(") else "}"
+    return marks
+
+
+def value(row: str, terms: Sequence[re.Pattern[str]], signals: Sequence[re.Pattern[str]]) -> int:
+    """Worth of one line as evidence: 6 per code-shape signal it matches plus at most 2
+    for keywords, so a line listing many keywords counts no more than ordinary code."""
+    keywords = sum(bool(t.search(row.lower())) for t in terms)
+    return 6 * sum(bool(s.search(row)) for s in signals) + min(2, keywords)
+
+
+def window(
+    rows: Sequence[str], terms: Sequence[re.Pattern[str]], signals: Sequence[re.Pattern[str]]
+) -> tuple[int, int]:
+    """Return [first, last) of the run of up to WINDOW lines worth the most as evidence.
+
+    Lines are scored by `value`. Import lines are worth nothing, so the window
+    settles on definitions, not the imports above them. Among equally valuable
+    runs, prefer the one starting 3 lines above its first valuable line, so the
+    window shows the code following a definition rather than filler before it.
+    """
+    if len(rows) <= WINDOW:
+        return 0, len(rows)
+    values = [
+        0 if skip else value(row, terms, signals) for row, skip in zip(rows, importing(rows), strict=True)
+    ]
+    # Total value of every run: slide one line at a time, adding the line that enters
+    # and removing the one that leaves.
+    totals = [sum(values[:WINDOW])]
+    for i in range(1, len(rows) - WINDOW + 1):
+        totals.append(totals[-1] + values[i + WINDOW - 1] - values[i - 1])
+    best = max(totals)
+    ties = [i for i, total in enumerate(totals) if total == best]
+    useful = next((i for i in range(ties[0], ties[0] + WINDOW) if values[i]), ties[0])
+    first = min(ties, key=lambda i: abs(i - (useful - 3)))
+    return first, first + WINDOW
+
+
 def word(term: str) -> re.Pattern[str]:
     """Match `term` only where a word starts, so "main" finds main.py and app_main but not domain."""
     return re.compile(r"(?<![a-z0-9])" + re.escape(term))
 
 
 def score(path: str, text: str, terms: Sequence[re.Pattern[str]], signals: Sequence[re.Pattern[str]]) -> int:
-    """Rank one chunk: +4 per keyword in its path, up to +3 per keyword in its text,
-    and +6 for each code-shape signal hit, counting at most three hits per signal."""
-    body = text.lower()
+    """Rank one chunk: +4 per keyword in its path, up to +3 per keyword in its text
+    outside import lines, and +6 for each code-shape signal hit, counting at most
+    three hits per signal."""
+    rows = text.lower().split("\n")
+    body = "\n".join(row for row, skip in zip(rows, importing(rows), strict=True) if not skip)
     keywords = sum(4 * bool(t.search(path.lower())) + min(3, len(t.findall(body))) for t in terms)
     return keywords + sum(6 * min(3, len(s.findall(text))) for s in signals)
 
@@ -147,9 +222,9 @@ def score(path: str, text: str, terms: Sequence[re.Pattern[str]], signals: Seque
 def ranked(
     db: sqlite3.Connection,
     snapshot: str,
-    terms: list[str],
+    words: Sequence[re.Pattern[str]],
     keep_tests: bool,
-    signals: Sequence[str] = (),
+    shapes: Sequence[re.Pattern[str]] = (),
 ) -> list[sqlite3.Row]:
     """Keep the best matching passage per file, then order files for evidence.
 
@@ -158,8 +233,6 @@ def ranked(
     tests and prose docs, then everything that matched nothing. `keep_tests`
     ranks tests as code, for sections where tests are the point.
     """
-    words = [word(t) for t in terms]
-    shapes = [re.compile(s, re.IGNORECASE | re.MULTILINE) for s in signals]
     best: dict[str, tuple[int, sqlite3.Row]] = {}
     rows = db.execute(
         """SELECT chunk.id,path,start,end,text FROM chunk JOIN file ON file.id=file_id
@@ -231,7 +304,9 @@ def request(
             del messages[1:3]
             break
     evidence: list[Evidence] = []
-    candidates = ranked(db, snapshot, terms, section == "suggestions", SIGNALS.get(section, ()))
+    words = [word(t) for t in terms]
+    shapes = [re.compile(s, re.IGNORECASE | re.MULTILINE) for s in SIGNALS.get(section, ())]
+    candidates = ranked(db, snapshot, words, section == "suggestions", shapes)
     if section == "folders":
         # Give each top-level directory one representative before adding further samples.
         seen: set[str] = set()
@@ -242,15 +317,13 @@ def request(
             (remaining if folder in seen else representatives).append(row)
             seen.add(folder)
         candidates = representatives + remaining
-    # For each candidate chunk, take a window of up to 24 lines around its best
-    # matching line. If the window does not fit the budget, shrink it one line
-    # at a time; if even one line does not fit, skip the chunk. Stop after 12
-    # passages or when less than 128 bytes remain.
+    # For each candidate chunk, take its most valuable window of up to WINDOW lines.
+    # If the window does not fit the budget, shrink it one line at a time; if even
+    # one line does not fit, skip the chunk. Stop after 12 passages or when less
+    # than 128 bytes remain.
     for row in candidates:
         rows = lines(row["text"])
-        anchor = max(range(len(rows)), key=lambda i: sum(t in rows[i].lower() for t in terms))
-        first = max(0, anchor - 3)
-        last = min(len(rows), first + 24)
+        first, last = window(rows, words, () if kind(row["path"]) == "test" else shapes)
         label = f"E{len(evidence) + 1}"
         while last > first:
             passage = "".join(rows[first:last])

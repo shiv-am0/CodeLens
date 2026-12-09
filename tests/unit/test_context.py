@@ -7,7 +7,19 @@ import pytest
 
 from codelens import context, persistence
 from codelens.application import Browser
-from codelens.context import SIGNALS, encode, finish, kind, request, signature, word
+from codelens.context import (
+    SIGNALS,
+    WINDOW,
+    encode,
+    finish,
+    importing,
+    kind,
+    request,
+    score,
+    signature,
+    window,
+    word,
+)
 from codelens.domain import Evidence, GenerationError, Locations
 
 # Dense with the api section's keywords, so it would outrank real code without demotion.
@@ -44,6 +56,14 @@ def evidence_paths(tmp_path: Path, files: dict[str, str], section: str) -> list[
         ("README.md", "code"),
         ("backend/requirements.txt", "code"),
         ("src/app/routes.py", "code"),
+        ("go.sum", "generated"),
+        ("Gemfile.lock", "generated"),
+        ("gradle.lockfile", "generated"),
+        ("src/test/java/shop/CartTest.java", "test"),
+        ("app/src/main/kotlin/CartTests.kt", "test"),
+        ("Shop.Tests/CartService.cs", "test"),
+        ("spec/models/user_spec.rb", "test"),
+        ("src/main/java/shop/Latest.java", "code"),
     ],
 )
 def test_kind_classifies_paths(path: str, expected: str) -> None:
@@ -196,3 +216,53 @@ def test_code_shapes_inside_tests_earn_no_signal_points(tmp_path: Path) -> None:
     handler = "try:\n    run()\nexcept Exception as exc:\n    log(exc)\n"
     files = {"app.py": handler * 2, "tests/test_app.py": handler * 3}
     assert evidence_paths(tmp_path, files, "suggestions") == ["app.py", "tests/test_app.py"]
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("from a import b\nimport os\nx = 1\n", [True, True, False]),
+        ("from a import (\n    b,\n)\nx = 1\n", [True, True, True, False]),
+        (
+            'import { Router } from "express";\nconst db = require("db");\nrouter.get("/a")\n',
+            [True, True, False],
+        ),
+        ("package shop;\nimport java.util.List;\npublic class Cart {}\n", [True, True, False]),
+        ('package main\n\nimport (\n\t"fmt"\n)\nfunc main() {}\n', [True, False, True, True, True, False]),
+        (
+            "use std::io;\nuse axum::{\n    Router,\n};\nmod db;\nfn main() {}\n",
+            [True, True, True, True, True, False],
+        ),
+        ('#include <stdio.h>\nusing System.Text;\nrequire "json"\nint x;\n', [True, True, True, False]),
+        ("important = 1\nimporter.run()\n", [False, False]),
+    ],
+)
+def test_import_lines_are_recognized_across_languages(source: str, expected: list[bool]) -> None:
+    assert importing(source.splitlines(keepends=True)) == expected
+
+
+def test_import_lines_earn_no_keyword_points() -> None:
+    terms = [word("fastapi"), word("router")]
+    assert score("pkg/__init__.py", "from fastapi import APIRouter\nimport router\n", terms, []) == 0
+    assert score("app.py", "router = fastapi.APIRouter()\n", terms, []) == 2
+
+
+def test_window_settles_on_definitions_not_the_imports_above_them() -> None:
+    shapes = [re.compile(s, re.IGNORECASE | re.MULTILINE) for s in SIGNALS["api"]]
+    imports = ["from fastapi.routing import router\n"] * 30  # Two keywords each: worth 2 if not skipped.
+    body = ["x = 1\n"] * 10 + ['@router.get("/items")\n', "def items(): ...\n"] * 3
+    first, last = window(imports + body, [word("router"), word("fastapi")], shapes)
+    assert (first, last) == (len(imports + body) - WINDOW, len(imports + body))
+    assert window(["a\n"] * 5, [], shapes) == (0, 5)  # Short chunks are taken whole.
+
+
+def test_route_passage_shows_routes_even_below_a_long_import_block(tmp_path: Path) -> None:
+    imports = "".join(f"from app.module{i} import thing{i}\n" for i in range(40))
+    files = {"routes.py": imports + '@router.get("/items")\ndef items(): ...\n'}
+    repo_paths = evidence_paths(tmp_path, files, "api")
+    assert repo_paths == ["routes.py"]
+    locations = Locations(tmp_path / "data", tmp_path / "config", tmp_path / "cache")
+    with persistence.connect(locations) as db:
+        sid = persistence.sessions(db, 1, 0)[0]["session_id"]
+        _, evidence = request(db, persistence.session(db, sid)["snapshot_id"], "api", None, [], 12000)
+    assert '@router.get("/items")' in evidence[0]["text"]
