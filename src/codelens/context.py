@@ -67,8 +67,39 @@ def signature(value: Any) -> str:
     return hashlib.sha256(encode(value).encode()).hexdigest()
 
 
-def ranked(db: sqlite3.Connection, snapshot: str, terms: list[str]) -> list[sqlite3.Row]:
-    """Keep the best matching passage per file, then prioritize distinct files."""
+GENERATED = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "Cargo.lock"}
+TEST_FOLDERS = {"tests", "test", "__tests__"}
+
+
+def kind(path: str) -> str:
+    """Classify a stored path for evidence ranking: generated, test, doc or code."""
+    *folders, name = path.split("/")
+    lower = name.lower()
+    if name in GENERATED or lower.endswith((".lock", ".min.js", ".min.css")):
+        return "generated"
+    if (
+        any(folder in TEST_FOLDERS for folder in folders)
+        or lower.startswith("test_")
+        or lower.endswith(("_test.py", "_test.go"))
+        or ".test." in lower
+        or ".spec." in lower
+        or lower == "conftest.py"
+    ):
+        return "test"
+    prose = lower.endswith((".md", ".rst", ".adoc")) or (
+        lower.endswith(".txt") and not lower.startswith("requirements")
+    )
+    return "doc" if prose and not lower.startswith("readme") else "code"
+
+
+def ranked(db: sqlite3.Connection, snapshot: str, terms: list[str], keep_tests: bool) -> list[sqlite3.Row]:
+    """Keep the best matching passage per file, then order files for evidence.
+
+    Generated files (lock files, minified bundles) are never evidence; `search`
+    and `source` still read them. Matching code comes first, then matching
+    tests and prose docs, then everything that matched nothing. `keep_tests`
+    ranks tests as code, for sections where tests are the point.
+    """
     best: dict[str, tuple[int, sqlite3.Row]] = {}
     rows = db.execute(
         """SELECT chunk.id,path,start,end,text FROM chunk JOIN file ON file.id=file_id
@@ -77,11 +108,19 @@ def ranked(db: sqlite3.Connection, snapshot: str, terms: list[str]) -> list[sqli
     )
     for row in rows:
         path = row["path"]
+        if kind(path) == "generated":
+            continue
         body = row["text"].lower()
         score = sum(4 * (t in path.lower()) + min(3, body.count(t)) for t in terms)
         if path not in best or score > best[path][0]:
             best[path] = score, row
-    return [r for _, r in sorted(best.values(), key=lambda item: (-item[0], item[1]["path"]))]
+
+    def order(item: tuple[int, sqlite3.Row]) -> tuple[bool, bool, int, str]:
+        score, row = item
+        demoted = kind(row["path"]) == "doc" or (kind(row["path"]) == "test" and not keep_tests)
+        return score == 0, demoted, -score, row["path"]
+
+    return [row for _, row in sorted(best.values(), key=order)]
 
 
 def request(
@@ -131,7 +170,7 @@ def request(
             del messages[1:3]
             break
     evidence: list[Evidence] = []
-    candidates = ranked(db, snapshot, terms)
+    candidates = ranked(db, snapshot, terms, keep_tests=section == "suggestions")
     if section == "folders":
         # Give each top-level directory one representative before adding further samples.
         seen: set[str] = set()

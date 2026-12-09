@@ -91,7 +91,8 @@ def test_end_to_end_report_on_a_small_repository(tmp_path: Path) -> None:
     result = json.loads(run.stdout)
     api = result["sections"]["api"]
     flagged = {p["path"]: p["flags"] for p in api["passages"]}
-    assert flagged["package-lock.json"] == ["lock"] and flagged["tests/test_routes.py"] == ["test"]
-    assert api["noise"] == 2 and api["expectations"][0]["met"]
+    # Selection never offers lock files; the demoted test file still fills a slot and counts as noise.
+    assert "package-lock.json" not in flagged and flagged["tests/test_routes.py"] == ["test"]
+    assert api["noise"] == 1 and api["expectations"][0]["met"]
     assert result["expectations_met"] == result["expectations_total"] == 1
     assert result["passages"] == sum(len(s["passages"]) for s in result["sections"].values())
