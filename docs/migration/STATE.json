@@ -1,10 +1,10 @@
 {
   "baseline_commit": "f525097",
-  "branch": "chore/retire-hosted-app",
+  "branch": "release/pypi",
   "initial_worktree": "clean",
-  "current_authorized_phase": 1,
-  "next_phase": 2,
-  "authorization_required": "Implement Phase 2",
+  "current_authorized_phase": 2,
+  "next_phase": 3,
+  "authorization_required": "Implement Phase 3",
   "blockers": [],
   "checks": [
     {
@@ -126,6 +126,41 @@
       "phase": "R1",
       "command": "pip install git+https://github.com/shiv-am0/CodeLens ; codelens doctor --json",
       "result": "Installed in a fresh venv; doctor reported fts5 and schema 2."
+    },
+    {
+      "phase": "R2",
+      "command": "python -m pytest -q ; ruff check . && ruff format --check . ; mypy ; loopback_smoke.py",
+      "result": "218 passed; lint, format and mypy clean; smoke exit 0 (Python 3.13)"
+    },
+    {
+      "phase": "R2",
+      "command": "python -m pytest -q ; mypy  (fresh venv, Python 3.14.8)",
+      "result": "218 passed; mypy clean"
+    },
+    {
+      "phase": "R2",
+      "command": "python -m build (build 1.6.1) from a clean copy ; twine check --strict dist/*",
+      "result": "codelens-0.3.0 wheel and sdist (about 40 KB each); both PASSED. Wheel holds only the codelens package, LICENSE and metadata; sdist holds src, README, LICENSE and pyproject."
+    },
+    {
+      "phase": "R2",
+      "command": "python tests/package/check_dist.py dist  (Python 3.13.18 and 3.14.8)",
+      "result": "Wheel and sdist each installed outside the checkout; metadata, --version, doctor, open and search passed. Python 3.12 is not installed locally; CI covers it."
+    },
+    {
+      "phase": "R2",
+      "command": "curl https://pypi.org/pypi/codelens/json ; curl https://test.pypi.org/pypi/codelens/json",
+      "result": "PyPI 404 (name free); TestPyPI 200 (taken by an unrelated 0.1.0 upload from 2025-01-07), so TestPyPI was dropped from the release workflow."
+    },
+    {
+      "phase": "R2",
+      "command": "curl https://pypi.org/pypi/codelens-terminal/json ; curl https://test.pypi.org/pypi/codelens-terminal/json",
+      "result": "Both 404: the name is free. The user registered it as the PyPI project name."
+    },
+    {
+      "phase": "R2",
+      "command": "rename to codelens-terminal: pytest -q ; ruff ; mypy ; smoke ; build from a clean copy ; twine check --strict ; check_dist.py on Python 3.13.18 and 3.14.8",
+      "result": "218 passed; lint, format and mypy clean; smoke exit 0; codelens_terminal-0.3.0 wheel and sdist PASSED twine; both installed outside the checkout and passed metadata (Name: codelens-terminal), --version, doctor, open and search on 3.13 and 3.14."
     }
   ],
   "verification_limits": [
@@ -147,8 +182,11 @@
   ],
   "roadmap": {
     "source": "PLAN.md, section 'Release roadmap (2026-12-10)'",
-    "completed_phases": [],
-    "phase_1_status": "implemented on branch chore/retire-hosted-app; in review",
-    "hosted_final_tag": "pushed; points at 875c04a"
+    "completed_phases": [
+      1
+    ],
+    "phase_1_status": "merged (PR #6)",
+    "hosted_final_tag": "pushed; points at 875c04a",
+    "phase_2_status": "implemented on branch release/pypi as codelens-terminal, uncommitted; first release needs the user's PyPI pending publisher and GitHub environment (docs/releasing.md)"
   }
 }
