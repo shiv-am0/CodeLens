@@ -39,10 +39,11 @@ timeout 25 python tests/generation/loopback_smoke.py    # needs loopback socket 
 python -m build && twine check --strict dist/* && python tests/package/check_dist.py dist   # what a release ships
 ```
 Build from a clean checkout: stale `build/` or `*.egg-info` folders can leak old files into a wheel. Releases: `docs/releasing.md`.
-Website (run when `frontend/` changes):
+Website (run when `frontend/` changes; CI runs the same in `.github/workflows/site.yml`):
 ```bash
-cd frontend && npm ci && NEXT_TELEMETRY_DISABLED=1 npm run build
+cd frontend && npm ci && npm run lint && NEXT_TELEMETRY_DISABLED=1 npm run build   # static export to out/
 ```
+Content that quotes the CLI lives in `frontend/src/content/` and must be real captured output. Demo videos come from `npm run media` (`frontend/media/README.md`; paid OpenAI calls, needs vhs and ttyd).
 For manual CLI runs, set `CODELENS_HOME=$(mktemp -d)` so the user's real store is never touched. Use `CODELENS_OFFLINE=1` or `--offline` to exercise offline paths.
 
 ## Overrides of the global defaults

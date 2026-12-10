@@ -2,6 +2,11 @@
 
 All notable changes to CodeLens are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- The PyPI "Homepage" link points to the website, https://code-lens-chi.vercel.app.
+
 ## [0.3.0] - 2026-12-10
 
 The first release on PyPI, as `codelens-terminal`: `pipx install codelens-terminal`. The command is still `codelens`.

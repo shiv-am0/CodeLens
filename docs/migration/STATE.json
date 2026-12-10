@@ -1,10 +1,10 @@
 {
   "baseline_commit": "f525097",
-  "branch": "release/pypi",
+  "branch": "site/landing",
   "initial_worktree": "clean",
-  "current_authorized_phase": 2,
-  "next_phase": 3,
-  "authorization_required": "Implement Phase 3",
+  "current_authorized_phase": 3,
+  "next_phase": 4,
+  "authorization_required": "Implement Phase 4",
   "blockers": [],
   "checks": [
     {
@@ -161,6 +161,36 @@
       "phase": "R2",
       "command": "rename to codelens-terminal: pytest -q ; ruff ; mypy ; smoke ; build from a clean copy ; twine check --strict ; check_dist.py on Python 3.13.18 and 3.14.8",
       "result": "218 passed; lint, format and mypy clean; smoke exit 0; codelens_terminal-0.3.0 wheel and sdist PASSED twine; both installed outside the checkout and passed metadata (Name: codelens-terminal), --version, doctor, open and search on 3.13 and 3.14."
+    },
+    {
+      "phase": "R2",
+      "command": "curl https://pypi.org/pypi/codelens-terminal/json ; gh release view v0.3.0 ; pipx install codelens-terminal (throwaway PIPX_HOME)",
+      "result": "PyPI 0.3.0 with wheel and sdist; GitHub Release v0.3.0 with both files; pipx installed it and codelens --version printed 0.3.0."
+    },
+    {
+      "phase": "R3",
+      "command": "cd frontend && npm run lint && npm run build",
+      "result": "Lint clean; static export of / (150 kB first-load JS, 103 kB of it shared framework), icon.svg, opengraph-image.png (1200x630), robots.txt, sitemap.xml."
+    },
+    {
+      "phase": "R3",
+      "command": "npm ci && npm run lint && npm run build in a clean copy",
+      "result": "Passed; lockfile consistent for CI."
+    },
+    {
+      "phase": "R3",
+      "command": "headless Chromium screenshots: 1440 px, 390 px and 360 px in an iframe (headless Chromium's window is at least 500 px wide), reduced motion",
+      "result": "No horizontal overflow at 390 or 360 px (scrollWidth equals viewport); reduced motion shows the full terminal session."
+    },
+    {
+      "phase": "R3",
+      "command": "npx lighthouse@12 (mobile, simulated throttling) against a compressing static server (npx serve), 2 runs",
+      "result": "Performance 98-99, Accessibility 100, Best Practices 100, SEO 100; FCP 0.8 s, LCP 2.1-2.2 s, CLS <= 0.02. Against an uncompressed server Performance was 84-85 because about 480 KB of raw JS dominates the simulated LCP; Vercel serves compressed files."
+    },
+    {
+      "phase": "R3",
+      "command": "npm run media (run by the user, gpt-5.5)",
+      "result": "Both tapes recorded (analyze 17 s, ask 38 s). Ask showed 'insufficient evidence' because chat selected routes.go L27-L50 instead of Register() at L16-L22; reproduced offline. Recordings held back."
     }
   ],
   "verification_limits": [
@@ -183,10 +213,12 @@
   "roadmap": {
     "source": "PLAN.md, section 'Release roadmap (2026-12-10)'",
     "completed_phases": [
-      1
+      1,
+      2
     ],
     "phase_1_status": "merged (PR #6)",
     "hosted_final_tag": "pushed; points at 875c04a",
-    "phase_2_status": "implemented on branch release/pypi as codelens-terminal, uncommitted; first release needs the user's PyPI pending publisher and GitHub environment (docs/releasing.md)"
+    "phase_2_status": "released: codelens-terminal 0.3.0 on PyPI and GitHub Release v0.3.0 (release workflow succeeded); merged in PR #7",
+    "phase_3_status": "implemented on branch site/landing; demo recordings held back until the chat evidence fix (0.3.1) ships"
   }
 }

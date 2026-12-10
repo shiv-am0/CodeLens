@@ -4,6 +4,8 @@
 
 CodeLens is a command-line tool that captures a repository into a local snapshot, searches it offline, and writes citation-backed explanations of its architecture, API, database and more using OpenAI or a local Ollama model. Every answer cites the exact files and lines it used.
 
+**Website:** https://code-lens-chi.vercel.app · **PyPI:** [`codelens-terminal`](https://pypi.org/project/codelens-terminal/)
+
 - **Local and offline-first.** Snapshots, search and saved answers live in SQLite on your machine. Reading them never needs the network.
 - **Grounded answers.** Eight analysis sections and a chat, each citing `path:Lstart-Lend` evidence. Uncited answers are rejected.
 - **Many languages.** Evidence selection recognises routes, entry points and models in Python, JavaScript/TypeScript, Java, Go and Rust.
