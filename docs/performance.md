@@ -38,17 +38,33 @@ background load. With 5–10 samples, p95 and p99 are close to the maximum and n
 | Evidence selection, stdlib, chat question | 10 | 145 ms | 155 ms | |
 | Uncached `analyze` (codelens, fake model) | 20 | 155 ms | 172 ms | 75 ms p50 / 92 ms p95 on top of the model's 80 ms |
 | Chat time to first token (codelens) | 20 | 27 ms | 29 ms | |
-| Cached `analyze`, codelens / stdlib | 100 / 5 | 68 ms / 1,181 ms | 79 ms / 1,209 ms | A hit still selects evidence |
+| Cached `analyze`, codelens / stdlib | 100 / 5 | 68 ms / 1,181 ms | 79 ms / 1,209 ms | A hit still selected evidence (fixed below) |
 | 8 `analyze` at once, one session | 8 | | | 1 succeeds, 7 fail fast: session locked |
 | 8 `analyze` at once, 8 sessions | 8 | 220 ms | 227 ms | all succeed, 33.7 analyses/s |
 
+## After the cache-key fix (same day, same machine)
+
+Section answers are now looked up by a key built from the snapshot, section, settings,
+`PROMPT_VERSION` and a hash of the selection code (`context.SELECTION_FINGERPRINT`), before any
+evidence is selected.
+
+| Scenario | Before p50 / p95 | After p50 / p95 |
+|---|---|---|
+| Cached `analyze`, stdlib | 1,181 / 1,209 ms | **1.2 / 2.2 ms** |
+| Cached `analyze`, codelens | 67.5 / 79.4 ms | **0.7 / 2.3 ms** |
+| Uncached `analyze`, codelens (3 A/B rounds) | 145–147 ms p50 | 144–149 ms p50 |
+| 8 sessions in parallel (3 A/B rounds) | 203–211 ms p50 | 203–236 ms p50, within run-to-run noise |
+
+The lookup uses the `generation_cache` index (`EXPLAIN QUERY PLAN`: `SEARCH generation USING INDEX
+generation_cache`). Answers cached before this change were keyed differently, so each section
+regenerates once after upgrading.
+
 ## What the numbers say
 
-1. **A cache hit costs as much as selecting evidence.** `Analysis.run` builds the cache key from
-   freshly selected evidence, so a cached `analyze` on the standard library takes 1.18 s, of which
-   evidence selection for `api` is 1.15 s. Snapshots are immutable, so the key could instead use
-   the snapshot, section, settings, `PROMPT_VERSION` and a selection-algorithm version. That would
-   make a hit cost milliseconds (estimate: close to the 68 ms seen on the small repository).
+1. **A cache hit cost as much as selecting evidence (fixed).** `Analysis.run` built the cache key
+   from freshly selected evidence, so a cached `analyze` on the standard library took 1.18 s, of
+   which evidence selection for `api` was 1.15 s. The key now uses only inputs that determine the
+   evidence, and a hit takes 1.2 ms.
 2. **Evidence selection dominates `analyze` on large repositories:** about 13 s of CPU across the
    8 sections before any model call. `diagram` (3.6 s) and `architecture` (2.6 s) run the most
    code-shape patterns over every chunk. Because snapshots never change, per-chunk results could be
