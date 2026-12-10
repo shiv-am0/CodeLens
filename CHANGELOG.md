@@ -2,6 +2,19 @@
 
 All notable changes to CodeLens are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.2] - 2026-12-10
+
+### Added
+- `codelens show SESSION SECTION --render` and `codelens history SESSION --render` format saved answers and the chat for reading in the terminal. Diagrams show their Mermaid source with a hint on how to draw them. `rich`, which Typer already installs, is now a declared dependency.
+
+### Fixed
+- **README generation failed every time with some models.** The section gave the model nowhere to put citations, so it wrote a README without any (5 of 5 attempts with gpt-4o-mini). READMEs now cite in HTML comments such as `<!-- [E1] -->`, and their reference list is written as comments too, so the rendered README shows no labels.
+- **A rejected API key, model or endpoint stops `analyze --all` at once.** HTTP 401, 403 and 404 used to fail each of the eight sections in turn. Now they stop after the first call with exit code 4. Rate limits and server errors still fail only their section.
+- **Uncited answers must be brief.** An answer without citations is accepted only as a short "insufficient evidence" reply. Before, a long uncited answer passed if it mentioned the phrase anywhere.
+
+### Upgrade notes
+- **Paid regeneration.** The prompt version is now `source-passages-v4`, so cached sections regenerate once.
+
 ## [0.3.1] - 2026-12-10
 
 ### Fixed
@@ -47,5 +60,6 @@ The first release on PyPI, as `codelens-terminal`: `pipx install codelens-termin
 
 Unreleased on PyPI. Local snapshots, offline search, eight analysis sections, chat and export, installed from a checkout.
 
+[0.3.2]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.3.2
 [0.3.1]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.3.1
 [0.3.0]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.3.0
