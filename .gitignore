@@ -54,5 +54,6 @@ npm-debug.log*
 *.sqlite
 *.sqlite3
 
-# Locally persisted application secrets
-backend/data/
+# The retired hosted app (tag hosted-final). Old checkouts keep local leftovers here,
+# including secrets in backend/data, which must never be committed.
+/backend/

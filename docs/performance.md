@@ -12,7 +12,7 @@ python tests/load/load_test.py --json out.json # also save every number
 ```
 
 The corpora:
-- **codelens**: the tracked files of this repository (135 files, 0.7 MB).
+- **codelens**: the tracked files of this repository (135 files, 0.7 MB when these baselines were measured; the hosted app's removal on 2026-12-10 shrank it, so later runs of this corpus are not comparable with the tables below).
 - **stdlib**: the Python standard library's own sources without tests (633 files, 10.9 MB, about
   325,000 lines).
 

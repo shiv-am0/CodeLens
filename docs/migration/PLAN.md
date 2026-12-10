@@ -1,5 +1,7 @@
 # CodeLens migration blueprint
 
+**Status (2026-12-10).** Migration phases 0–2 are complete. The hosted app has been retired; its last version is the git tag `hosted-final`. The [release roadmap](#release-roadmap-2026-12-10) at the end of this file now sets the order of the remaining work and supersedes the order of phases 3–5. Passages below about keeping the hosted app runnable are history.
+
 Baseline source: main at f525097. This plan describes prospective behavior. Each numbered phase requires a new explicit instruction. After a restart, compare this plan, STATE.json, DECISIONS.md, the working tree and the latest user authorization before editing.
 
 ## Product boundary
@@ -12,7 +14,7 @@ Install one local Python distribution. A command, a Textual action and an MCP to
                                       │
                          standalone generation only → provider
 
-Keep the Next.js frontend, FastAPI routes, admin settings, PostgreSQL/Alembic, Docker contexts and deployment paths independently runnable. Use the sidebar's section IDs and the eight prompts' subject matter as the compatibility contract. Adapt the prompts for citations, coverage and budgets. Reuse the ignore/size lists as starting inputs, subject to traversal tests. The hosted ORM, GitHub clone helper, OpenAI configuration singleton and embedding pipeline depend on hosted infrastructure. Importing the hosted database module alone constructs an engine. The package gets its own composition root and migration history.
+The hosted Next.js app, FastAPI routes, admin settings, PostgreSQL/Alembic, Docker contexts and deployment paths stayed independently runnable through phases 0–2 and were retired afterwards (tag `hosted-final`). Use the sidebar's section IDs and the eight prompts' subject matter as the compatibility contract. Adapt the prompts for citations, coverage and budgets. Reuse the ignore/size lists as starting inputs, subject to traversal tests. The hosted ORM, GitHub clone helper, OpenAI configuration singleton and embedding pipeline depend on hosted infrastructure. Importing the hosted database module alone constructs an engine. The package gets its own composition root and migration history.
 
 ## Checkout findings
 
@@ -126,7 +128,7 @@ Host reads saved artifacts, retrieves evidence as needed, generates using its ow
 
 ## Phase gates and prospective verification commands
 
-Run hosted baselines alongside each phase. Proposed tests below are future files. Use controlled fixtures, fresh processes, isolated homes and forbidden network/provider spies on read paths. Report live interoperability separately.
+Hosted baselines applied to phases 0–2 only. Proposed tests below are future files. Use controlled fixtures, fresh processes, isolated homes and forbidden network/provider spies on read paths. Report live interoperability separately.
 
 | Phase | Deliverable and acceptance | Verification from repository root |
 |---|---|---|
@@ -138,3 +140,18 @@ Run hosted baselines alongside each phase. Proposed tests below are future files
 | 5 | Anthropic and compatible endpoint capabilities, core-only install, package data, tested OS/Python matrix, upgrade backup and restore, terminal/secret boundaries, CI and user docs. Assess legacy import with unknown provenance and no credentials. Check name availability and license rights before publication | python -m build ; python -m twine check dist/* ; install wheel and sdist in separate clean envs outside checkout; rerun all acceptance paths |
 
 Publication, release creation and deployment require separate authorization. No tracked license file was identified at baseline.
+
+## Release roadmap (2026-12-10)
+
+Goal: ship CodeLens as a CLI that anyone can install, with a website that explains it, and no hosted app. From here on, "Implement Phase N" refers to this table. Each phase gets its own branch and pull request, and its decisions and results go in DECISIONS.md and STATE.json.
+
+| Phase | Deliverable and acceptance | Verification from repository root |
+|---|---|---|
+| 1 | Retire the hosted app: delete `backend/` and its deployment files (tag `hosted-final` keeps them), reduce `frontend/` to a static placeholder, make the README CLI-only, update CLAUDE.md, this plan and STATE.json, and point the eval expectations at CLI code | `python -m pytest -q` ; `ruff check . && ruff format --check .` ; `mypy` ; `cd frontend && npm ci && npm run build` ; `python tests/eval/evidence_report.py --suite all` |
+| 2 | Publish the CLI to PyPI as `codelens` under the MIT license: package metadata, `codelens --version`, CHANGELOG, CI that builds and installs the wheel and sdist outside the checkout, and a tag-triggered release workflow using Trusted Publishing (TestPyPI first, then PyPI) | `python -m build` ; `twine check dist/*` ; clean installs of wheel and sdist ; `pipx install codelens` in a fresh container |
+| 3 | Marketing site on Vercel: static Next.js export with an animated terminal, install instructions (pipx, uv, pip), recorded demos, features, benchmarks, FAQ, and an MCP "Coming soon" section; responsive and reduced-motion aware | `cd frontend && npm run lint && npm run build` ; Lighthouse on the Vercel preview |
+| 4 | MCP server, as specified by migration phase 3 above, shipped as the optional extra `codelens[mcp]`; the site's MCP section becomes setup instructions | `python -m pytest tests/mcp` ; `codelens mcp serve` |
+| 5 | TUI, as specified by migration phase 4 above | `python -m pytest tests/tui` ; `codelens tui` |
+| 6 | Remaining packaging work from migration phase 5: other providers, OS matrix, upgrade restore, legacy-history import | as listed for migration phase 5 |
+
+Releases go only through the tag-triggered workflow; the site deploys only through Vercel's Git integration. Each still needs the user's explicit request.

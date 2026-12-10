@@ -1,5 +1,5 @@
 # Lint, type check and test the local `codelens` package (src/codelens).
-# The hosted backend and frontend are not covered by this workflow.
+# The website in frontend/ is built by Vercel, not by this workflow.
 name: local-cli
 
 on:
