@@ -1,24 +1,59 @@
 # CodeLens
 
-**Understand Any Codebase in Minutes**
+**Understand any codebase from your terminal.**
 
-CodeLens is a production-ready AI-powered developer tool that analyzes public GitHub repositories and generates comprehensive documentation, architecture diagrams, API summaries, and intelligent Q&A using Retrieval Augmented Generation (RAG).
+CodeLens is a command-line tool that captures a repository into a local snapshot, searches it offline, and writes citation-backed explanations of its architecture, API, database and more using OpenAI or a local Ollama model. Every answer cites the exact files and lines it used.
 
-## Local repository browser
+- **Local and offline-first.** Snapshots, search and saved answers live in SQLite on your machine. Reading them never needs the network.
+- **Grounded answers.** Eight analysis sections and a chat, each citing `path:Lstart-Lend` evidence. Uncited answers are rejected.
+- **Many languages.** Evidence selection recognises routes, entry points and models in Python, JavaScript/TypeScript, Java, Go and Rust.
+- **Your choice of model.** OpenAI (cloud) or Ollama (fully local).
 
-The standalone Python CLI captures a local directory or a public GitHub revision and lets you browse the saved source offline. Install from the checkout in a virtual environment. It is tested on Linux with Python 3.12 and 3.13. It requires a POSIX system (Linux or macOS), because capture uses descriptor-relative file access and generation uses file locks; Windows is not supported yet.
+## Requirements
+
+- Python 3.12 or newer (tested on 3.12 and 3.13).
+- Linux or macOS. Capture uses descriptor-relative file access and generation uses file locks, so Windows is not supported yet.
+- Git, to respect a repository's ignore rules and to capture GitHub revisions.
+
+## Install
+
+CodeLens is not on PyPI yet. Install it from GitHub with [pipx](https://pipx.pypa.io) or [uv](https://docs.astral.sh/uv/), which put the `codelens` command on your PATH in an isolated environment:
 
 ```bash
-python -m venv .venv
-. .venv/bin/activate
-python -m pip install .
-codelens doctor
-codelens open . --json
-# Or capture a remote branch, tag or full commit SHA:
-codelens open https://github.com/octocat/Hello-World --ref master
+pipx install git+https://github.com/shiv-am0/CodeLens
+# or
+uv tool install git+https://github.com/shiv-am0/CodeLens
 ```
 
-Copy the returned session ID into the following commands:
+Check the installation:
+
+```bash
+codelens doctor
+```
+
+## Quick start
+
+```bash
+# 1. Capture a repository (a local directory, or a public GitHub repository).
+codelens open . --json
+codelens open https://github.com/octocat/Hello-World --ref master
+
+# 2. Browse and search it offline, using the session ID printed by open.
+codelens files SESSION --limit 20
+codelens search SESSION "repository"
+codelens source SESSION README.md --start 1 --end 20 --offline
+
+# 3. Choose a model, then generate analysis and ask questions.
+export OPENAI_API_KEY=...            # only for OpenAI
+codelens setup --provider openai --model "$OPENAI_MODEL"
+codelens analyze SESSION --all
+codelens ask SESSION "Where does a repository snapshot get saved?"
+
+# 4. Export what you saved.
+codelens export SESSION --format markdown --offline --output analysis.md
+```
+
+## Capturing and browsing
 
 ```bash
 codelens sessions list
@@ -29,15 +64,21 @@ codelens source SESSION README.md --start 1 --end 20 --offline
 codelens refresh SESSION
 ```
 
-Each open starts an independent session. Refresh returns the same session for an identical snapshot or a new linked session for a changed snapshot. Stored paths, search hits and inclusive line numbers continue to work after the original directory disappears. Use `--json` for structured results and exact source text, including CRLF. Use `--offline` or `CODELENS_OFFLINE=1` to deny remote capture. Stored reads always use local SQLite. Set `CODELENS_HOME` before the first command to place data/config/cache under a chosen directory. Doctor displays the active locations and search engine.
+- **Sessions.** Each `open` starts an independent session. `refresh` returns the same session for an identical snapshot, or a new linked session when the source changed.
+- **Snapshots stay readable.** Snapshots never change once saved. Stored paths, search hits and inclusive line numbers keep working after the original directory disappears.
+- **Output formats.** Use `--json` for structured results and exact source text, including CRLF.
+- **Local capture** reads dirty tracked files and eligible untracked files. Git worktrees respect the repository's ignore rules, and plain directories use built-in exclusions.
+- **Always skipped:** hidden entries (including `.env` and `.github`), dependency and build folders, nested repositories, symlinks, common key files and database files.
+- **GitHub capture** indexes the published source archive at the resolved commit. For an exact revision, pass a full commit SHA to `--ref`.
+- **Files without text bodies.** Binary files, non-UTF-8 files and files over 512 KiB are listed with a coverage record, but their contents are not stored.
+- **Limits:** 3,000 candidate files, 100,000 visited entries and 100 MiB of input.
+- **Search** uses SQLite FTS5/BM25, or a bounded substring scan if your SQLite lacks FTS5.
 
-Local capture reads dirty tracked and eligible untracked files. Git worktrees respect repository ignore rules. Plain directories use built-in exclusions. Hidden entries (including .env and .github), dependency/build folders, nested repositories, symlinks, common key files and database files are skipped. GitHub capture indexes the published source archive at the resolved commit. Binary, non-UTF-8 and files over 512 KiB have coverage records; their bodies are unavailable. Capture limits are 3,000 candidate files, 100,000 visited entries and 100 MiB of input (both compressed and expanded limits on archives). A capture records the bytes observed while walking the source. For a precise committed remote revision, supply a SHA. Filename exclusions cannot identify every secret embedded in source text.
+Filename exclusions cannot catch every secret embedded in source text. Review what you capture before sending it to a cloud model.
 
-Search uses SQLite FTS5/BM25, or a bounded substring scan if the store was created without FTS5. Source reads use the saved bytes in either case. The deployment instructions further below apply to the hosted demo.
+## Analysis and chat
 
-## Standalone analysis and chat
-
-Install the current checkout with `python -m pip install .` in your virtual environment. Run `codelens setup` in a terminal to select a provider and enter a model ID. For scripts, use one of these commands with your chosen model:
+Run `codelens setup` in a terminal to choose a provider and model interactively, or pass them as options:
 
 ```bash
 codelens setup --provider openai --model "$OPENAI_MODEL"
@@ -47,302 +88,67 @@ codelens setup --provider ollama --model "$OLLAMA_MODEL"
 
 | Provider | Requirements | Streaming and usage |
 |---|---|---|
-| OpenAI | Set OPENAI_API_KEY in the process environment. Choose an accessible Chat Completions model that supports streaming and max_completion_tokens. | Uses HTTPS and server-sent events. Saves the usage object when returned. |
-| Ollama | Start the runtime and install the selected model yourself. Default endpoint is http://127.0.0.1:11434. Use --endpoint for another loopback port. | Reads /api/chat NDJSON, requests num_predict and saves returned prompt/evaluation counts. |
+| OpenAI | Set `OPENAI_API_KEY` in the environment. Choose a Chat Completions model that supports streaming and `max_completion_tokens`. | HTTPS server-sent events. Saves the returned token usage. |
+| Ollama | Start Ollama and install the model yourself. Default endpoint is `http://127.0.0.1:11434`; use `--endpoint` for another loopback port. | `/api/chat` NDJSON. Saves the returned prompt and evaluation counts. |
 
-Configuration is user-scoped. The settings file contains the provider, model, endpoint and budgets. Only OpenAI generation reads the credential. Cloud generation sends selected source passages and recent conversation context to the provider, which may retain data under its own policies. Local persistence keeps the saved copy on your machine. Strict offline mode blocks inference for both providers.
+**Sections.** `analyze --section NAME` accepts **overview, architecture, folders, api, database, diagram, readme, suggestions**. `analyze --all` runs all eight in order.
+
+**Failures and retries.**
+- A failed section is reported by name, and the remaining sections still run.
+- Rerunning reuses completed sections when the snapshot, settings and CodeLens's evidence selection are unchanged, and retries the rest.
+- `--regenerate` creates a new version on the same evidence. `show SESSION SECTION --version ID` reads a specific attempt.
+
+**Streaming.**
+- Answers stream as they arrive.
+- Ctrl+C saves the partial answer with a cancelled status.
+- If the process dies, reopening the session marks its last checkpoint interrupted.
+- One generation runs at a time per session; saved reads stay available meanwhile.
+
+**Budgets.**
+- Each request sends bounded source passages, with exact file/line references appended to valid citations.
+- Tune `--input-bytes` and `--output-tokens` in `setup` to fit your model. Reasoning models spend part of the output budget thinking, so they need a larger `--output-tokens`.
+- A response counts as complete only if it ends normally and cites supplied evidence (or states "insufficient evidence").
+- Factual accuracy and Mermaid syntax still deserve review.
 
 ```bash
-sid=$(codelens open . --json | python -c 'import json,sys; print(json.load(sys.stdin)["session_id"])')
-codelens analyze "$sid" --section overview
-codelens show "$sid" overview --offline
-codelens ask "$sid" "Where does a repository snapshot get saved?"
-codelens history "$sid" --offline
+codelens show SESSION overview --offline
+codelens history SESSION --offline
+codelens export SESSION --format markdown --offline --output analysis.md
+codelens export SESSION --format json --offline --output session.json
+codelens export SESSION --format mermaid --offline --output diagram.mmd
 ```
 
-Use `analyze --section` with **overview, architecture, folders, api, database, diagram, readme, suggestions**. `codelens analyze "$sid" --all` explicitly requests all eight in order. Each completed section commits before the next starts. A retry checks snapshot, passages, prompt, provider/model and options, then reuses completed matches. An explicit `--regenerate` makes another version on the same evidence. Refresh captures changed source in a new session. `sessions resume` lists linked version IDs and statuses. Use `show SESSION SECTION --version ID` to read a particular attempt.
+Markdown and JSON exports include saved versions, chat and the source excerpts used. The Mermaid export writes the selected diagram as raw source. Omit `--output` to write to stdout.
 
-Answers stream as they arrive. Ctrl+C saves the partial response with a cancelled status. If the process exits unexpectedly, reopening its session marks the last checkpoint interrupted. Repeating a section restarts that section. A chat retry with an explicit `--request-id` replays the same completed answer for that session and question. Start a new attempt after a failed question. One generation at a time can run in each session; saved reads remain available during streaming.
+## Data, privacy and offline mode
 
-Each request uses bounded source samples, with exact file/line references appended to valid evidence labels. The input limit applies to the UTF-8 serialization of the selected messages. Configure `--input-bytes` and `--output-tokens` to fit your chosen model. A terminal provider event and validated citation identifiers (or an explicit insufficient-evidence result) are required for completion. Factual accuracy and Mermaid syntax still require review.
+- **Where data lives.** Settings, snapshots and answers are stored per user in the platform's standard data, config and cache directories. `codelens doctor` shows them. Set `CODELENS_HOME` before the first command to keep everything under one directory instead.
+- **Credentials.** The OpenAI key is read from `OPENAI_API_KEY` only at generation time. It is never saved in settings or the database.
+- **What leaves your machine.** Cloud generation sends the selected source passages and recent conversation to the provider, which may retain data under its own policies.
+- **Offline mode.** `--offline` or `CODELENS_OFFLINE=1` blocks remote capture and all inference, including local Ollama. Saved reads, `show`, `history` and `export` always work offline.
+- **Upgrades.** The first use of an older database creates a verified backup next to it before migrating.
 
-```bash
-codelens export "$sid" --format markdown --offline --output analysis.md
-codelens export "$sid" --format json --offline --output session.json
-codelens export "$sid" --format mermaid --offline --output diagram.mmd
-```
-
-Markdown and JSON exports include saved versions, chat and the source excerpts used. Mermaid export writes the selected completed diagram as raw source. Omit `--output` to write to stdout. The first use of an existing schema-v1 database creates a verified `codelens.v1.bak` alongside it before migrating to schema v2.
-
-### Developing the local package
+## Development
 
 ```bash
+git clone https://github.com/shiv-am0/CodeLens && cd CodeLens
+python -m venv .venv && . .venv/bin/activate
 python -m pip install -e '.[dev]'
 ruff check && ruff format --check   # lint and formatting
 mypy                                # strict type check of src/codelens
 python -m pytest -q                 # tests/unit, tests/local, tests/generation
 ```
 
-The integration tests run the installed `codelens` executable in fresh processes, so install the package before running them. CI runs the same checks on Python 3.12 and 3.13 (`.github/workflows/local-cli.yml`). Schema changes go in a new step appended to `MIGRATIONS` in `src/codelens/persistence.py`; never edit a released step.
+The integration tests run the installed `codelens` executable in fresh processes, so install the package first. CI runs the same checks on Python 3.12 and 3.13.
 
-## Features
+Other tools:
+- `tests/eval/evidence_report.py` scores evidence selection offline.
+- `tests/load/load_test.py` measures latency and throughput.
+- `docs/performance.md` records the baseline.
 
-- **AI-Powered Analysis** — AI analyzes your entire codebase and generates comprehensive documentation
-- **Smart Dashboard** — Architecture, API docs, database schemas, and more in one place
-- **Folder Intelligence** — Every folder explained with purpose, responsibilities, and relationships
-- **Mermaid Diagrams** — Auto-generated architecture and sequence diagrams
-- **Staff Engineer Chat** — Ask any question and get answers like a senior engineer who built the project
-- **RAG-Powered Q&A** — Retrieval Augmented Generation for accurate, context-aware answers
+Schema changes go in a new step appended to `MIGRATIONS` in `src/codelens/persistence.py`. Never edit a released step.
 
-## Tech Stack
+## Project status
 
-| Layer | Technology |
-|-------|-----------|
-| Frontend | Next.js 15, React 19, TypeScript, TailwindCSS, Framer Motion |
-| Backend | FastAPI, Python 3.12, SQLAlchemy |
-| Database | PostgreSQL + pgvector |
-| AI | OpenAI Responses API (gpt-4o-mini, text-embedding-3-small) or Ollama (local LLMs) |
-| Orchestration | Docker Compose, Nginx |
-
-## Quick Start
-
-### Prerequisites
-
-- Docker and Docker Compose
-- OpenAI API Key (or Ollama for local inference)
-
-### With OpenAI (recommended)
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/yourusername/codelens.git
-   cd codelens
-   ```
-
-2. Create a `.env` file:
-   ```bash
-   cp .env.example .env
-   ```
-
-3. Set a local admin password in `.env`:
-   ```
-   ADMIN_PASSWORD=choose-a-local-admin-password
-   ```
-
-   `OPENAI_API_KEY` and `ENCRYPTION_KEY` may be left empty for local development.
-   CodeLens generates a Fernet encryption key and persists it in a Docker volume.
-
-4. Start with Docker Compose:
-   ```bash
-   docker compose up -d
-   ```
-
-5. Open http://localhost:80 in your browser.
-
-6. Open http://localhost/admin/login, enter the admin password, then configure
-   the shared OpenAI API key and chat model. The key is encrypted before it is
-   stored in PostgreSQL and is never returned to the browser. Public users do
-   not have access to this configuration form.
-
-### With Ollama (local, free)
-
-Ollama runs a local LLM on your machine — no API key needed, no API costs.
-
-1. Ensure you have enough RAM (8GB+ recommended). The default models (`llama3.1:8b` + `nomic-embed-text`) require ~6GB.
-
-2. Configure `.env` for Ollama:
-   ```
-   LLM_PROVIDER=ollama
-   OLLAMA_CHAT_MODEL=llama3.1:8b
-   OLLAMA_EMBEDDING_MODEL=nomic-embed-text
-   # No OPENAI_API_KEY needed
-   ```
-
-3. Start with Docker Compose:
-   ```bash
-   docker compose up -d
-   ```
-
-   The Ollama container will automatically pull the configured models on first start (may take a few minutes).
-
-4. Open http://localhost:80 in your browser.
-
-### Switch Between Providers
-
-Change the `LLM_PROVIDER` value in `.env`:
-
-| Provider | `LLM_PROVIDER` | Key Requirement |
-|----------|---------------|-----------------|
-| OpenAI | `openai` | `OPENAI_API_KEY` required |
-| Ollama | `ollama` | No key needed |
-
-After changing, restart the backend:
-```bash
-docker compose restart backend
-```
-
-### Remove Ollama Locally (if using OpenAI only)
-
-If you're using OpenAI and want to free up disk space:
-
-```bash
-# Stop all containers and remove Ollama data
-docker compose down
-docker rmi ollama/ollama:latest
-docker volume rm codelens_ollama_data
-
-# Restart without Ollama
-docker compose up -d
-```
-
-The Ollama service configuration remains in `docker-compose.yml` for future use — it simply won't run unless you set `LLM_PROVIDER=ollama`.
-
-### Development
-
-#### Backend
-
-```bash
-cd backend
-python -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-```
-
-#### Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-## Architecture
-
-```
-                    ┌─────────────┐
-                    │   Browser   │
-                    └──────┬──────┘
-                           │ HTTP
-                    ┌──────▼──────┐
-                    │    Nginx    │
-                    └──────┬──────┘
-                           │
-                    ┌──────▼──────┐
-                    │   FastAPI   │
-                    │   Backend   │
-                    └──────┬──────┘
-                           │
-              ┌────────────┼────────────┐
-              │            │            │
-        ┌─────▼────┐ ┌────▼────┐ ┌─────▼─────┐
-        │PostgreSQL│ │ OpenAI  │ │  Frontend  │
-        │ + pgvec  │ │  API    │ │ Next.js 15 │
-        └──────────┘ └─────────┘ └───────────┘
-                           │ (or Ollama)
-                    ┌──────▼──────┐
-                    │   Ollama    │
-                    │ (optional)  │
-                    └─────────────┘
-```
-
-## API Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/repositories/analyze` | Submit repository for analysis |
-| POST | `/api/repositories/{id}/reanalyze` | Regenerate an existing analysis |
-| GET | `/api/repositories/{id}` | Get repository status |
-| GET | `/api/repositories/{id}/analysis` | Get full analysis data |
-| GET | `/api/repositories/{id}/overview` | Get project overview |
-| GET | `/api/repositories/{id}/architecture` | Get architecture explanation |
-| GET | `/api/repositories/{id}/folders` | Get folder explorer |
-| GET | `/api/repositories/{id}/api` | Get API documentation |
-| GET | `/api/repositories/{id}/database` | Get database analysis |
-| GET | `/api/repositories/{id}/diagram` | Get Mermaid diagram |
-| GET | `/api/repositories/{id}/readme` | Get generated README |
-| GET | `/api/repositories/{id}/suggestions` | Get improvement suggestions |
-| GET | `/api/repositories/{id}/files` | List repository files |
-| POST | `/api/repositories/{id}/chat` | Ask a question about the codebase |
-| GET | `/api/repositories/{id}/chat-history` | Get chat history |
-| GET | `/api/settings/ai` | Get non-secret AI service status |
-| GET/POST | `/admin/login` | Owner-only admin login |
-| GET/POST | `/admin/settings` | Owner-only OpenAI configuration |
-
-## Project Structure
-
-```
-codelens/
-├── backend/
-│   ├── app/
-│   │   ├── api/           # API routes
-│   │   ├── core/          # Config, database
-│   │   ├── models/        # SQLAlchemy models
-│   │   ├── schemas/       # Pydantic schemas
-│   │   ├── services/      # Business logic
-│   │   ├── prompts/       # AI prompts
-│   │   └── utils/         # Utilities
-│   ├── database/          # Alembic migrations
-│   ├── tests/             # Pytest tests
-│   └── Dockerfile
-├── frontend/
-│   ├── src/
-│   │   ├── app/           # Next.js pages
-│   │   ├── components/    # React components
-│   │   ├── services/      # API client
-│   │   ├── types/         # TypeScript types
-│   │   └── lib/           # Utilities
-│   └── Dockerfile
-├── docker-compose.yml
-├── nginx.conf
-└── README.md
-```
-
-## Environment Variables
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `OPENAI_API_KEY` | No | — | Optional server-side fallback; never expose it to the frontend |
-| `LLM_PROVIDER` | No | `openai` | `openai` or `ollama` |
-| `OPENAI_CHAT_MODEL` | No | `gpt-4o-mini` | OpenAI chat model |
-| `OPENAI_EMBEDDING_MODEL` | No | `text-embedding-3-small` | OpenAI embedding model |
-| `OLLAMA_CHAT_MODEL` | No | `llama3.1:8b` | Ollama chat model |
-| `OLLAMA_EMBEDDING_MODEL` | No | `nomic-embed-text` | Ollama embedding model |
-| `DATABASE_URL` | No | PostgreSQL connection string |
-| `GITHUB_TOKEN` | No | — | GitHub token (avoids rate limits) |
-| `APP_ENVIRONMENT` | Production only | `development` | Set to `production` on Render |
-| `ADMIN_PASSWORD` | Local only | — | Plain local-development password |
-| `ADMIN_PASSWORD_HASH` | Production | — | Bcrypt hash for the owner password |
-| `ADMIN_SESSION_SECRET` | Production | — | Stable 32+ character session-signing secret |
-| `ENCRYPTION_KEY` | Production | Auto-generated locally | Stable Fernet key used to encrypt stored API keys |
-| `MASTER_KEY_PATH` | No | `./data/master.key` | Persistent master-key location outside Docker |
-| `MAX_CONCURRENT_ANALYSES` | No | `2` | Per-backend-instance analysis concurrency cap |
-| `ANALYSIS_REQUESTS_PER_HOUR` | No | `5` | Per-IP analysis limit |
-| `CHAT_REQUESTS_PER_MINUTE` | No | `30` | Per-IP chat limit |
-| `AI_MAX_OUTPUT_TOKENS` | No | `4096` | Maximum model output per generation call |
-| `AI_FEATURES_ENABLED` | No | `true` | Owner-controlled emergency kill switch |
-
-When using Docker Compose, the generated master key is stored in the
-`backend_secrets` volume. Back up this volume together with PostgreSQL. Losing
-the master key makes API keys stored in the database impossible to decrypt.
-Production starts in fail-closed mode when required admin or encryption secrets
-are missing, or when the stored API key cannot be decrypted.
-
-## Testing
-
-```bash
-cd backend
-source venv/bin/activate
-pytest tests/ -v
-```
-
-## Security
-
-- Repository code is never executed — read-only access
-- Maximum repository size: 100 MB
-- Maximum files indexed: 3000
-- Private repositories are rejected
-- Binary files are automatically ignored
-- OpenAI configuration writes require a signed owner session
-- Admin forms use CSRF protection and login attempts are rate limited
-- Public analysis and chat requests have configurable per-IP limits
+- **Hosted demo retired.** CodeLens began as a hosted web app (FastAPI and Next.js). That app has been retired in favour of this CLI; its last version is preserved at the git tag [`hosted-final`](https://github.com/shiv-am0/CodeLens/tree/hosted-final).
+- **Next:** a PyPI release, a project website, and an MCP server so AI coding assistants can use CodeLens directly.

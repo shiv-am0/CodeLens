@@ -8,28 +8,26 @@
     "architecture": [
       {"path": "pyproject.toml", "contains": "[project.scripts]", "why": "the CLI entry point"},
       {"path": "src/codelens/cli.py", "contains": "def main", "why": "where CLI execution starts"},
-      {"path": "backend/app/main.py", "contains": "include_router", "why": "the hosted API wiring"},
-      {"path": "docker-compose.yml", "contains": "services:", "why": "the deployed services"}
+      {"path": "src/codelens/application.py", "contains": "class Browser", "why": "the use-case layer every adapter calls"},
+      {"path": "src/codelens/persistence.py", "contains": "def connect", "why": "the storage boundary"}
     ],
     "folders": [
       {"path": "src/*", "why": "the local package"},
-      {"path": "backend/*", "why": "the hosted backend"},
-      {"path": "frontend/*", "why": "the hosted frontend"},
+      {"path": "frontend/*", "why": "the website"},
+      {"path": "docs/*", "why": "the design records"},
       {"path": "tests/*", "why": "the package tests"}
     ],
     "api": [
-      {"path": "backend/app/api/routes.py", "contains": "@router.", "why": "real route definitions, not the imports above them"},
-      {"path": "backend/app/api/admin_routes.py", "contains": "@router.", "why": "real admin route definitions"},
-      {"path": "src/codelens/cli.py", "contains": "@app.command", "why": "the CLI commands are the local package's interface"}
+      {"path": "src/codelens/cli.py", "contains": "@app.command", "why": "the CLI commands are the package's interface"},
+      {"path": "src/codelens/providers.py", "contains": "/v1/chat/completions", "why": "the external HTTP API it calls"}
     ],
     "database": [
       {"path": "src/codelens/persistence.py", "contains": "CREATE TABLE", "why": "the local SQLite schema"},
-      {"path": "backend/app/models/*.py", "contains": "mapped_column", "why": "the hosted SQLAlchemy models"},
-      {"path": "backend/database/versions/*.py", "contains": "op.create_table", "why": "an Alembic migration"}
+      {"path": "src/codelens/persistence.py", "contains": "MIGRATIONS", "why": "the ordered schema migrations"}
     ],
     "diagram": [
       {"path": "src/codelens/cli.py", "contains": "@app.command", "why": "the local CLI flow"},
-      {"path": "backend/app/main.py", "contains": "include_router", "why": "the hosted API flow"}
+      {"path": "src/codelens/generation.py", "contains": "class Analysis", "why": "the analysis flow"}
     ],
     "readme": [
       {"path": "README.md", "why": "existing usage documentation"},

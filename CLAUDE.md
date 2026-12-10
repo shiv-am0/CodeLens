@@ -3,15 +3,15 @@
 Project rules override the global CLAUDE.md where they conflict.
 
 ## What this repo is
-Two products share the repo:
-- **Local package (active work):** `src/codelens/` is the `codelens` CLI. It captures a local directory or a public GitHub revision into SQLite and provides offline search, section analysis, chat and export.
-- **Hosted demo (legacy):** `backend/` (FastAPI, PostgreSQL/Alembic, its own `.venv`) and `frontend/` (Next.js 15). Both must keep running independently. Don't import from them in `src/codelens`.
+- **The product:** `src/codelens/` is the `codelens` CLI. It captures a local directory or a public GitHub revision into SQLite and provides offline search, section analysis, chat and export.
+- **The website:** `frontend/` is a static Next.js 15 marketing site deployed by Vercel. It has no backend and must never call one.
+- **Retired:** the hosted web app (FastAPI backend, Render/Docker deployment) was removed on 2026-12-10; its last version is the git tag `hosted-final`. Don't restore it.
 
-Work happens on `migration/local-python-phase-N` branches. Python 3.12+ is declared (`.python-version` 3.12.8), but only 3.13 has been tested.
+Work happens on one branch per roadmap phase. Python 3.12+ is declared (`.python-version` 3.12.8); CI tests 3.12 and 3.13.
 
-## Before you edit: migration gate
-1. Read `docs/migration/PLAN.md`, `DECISIONS.md` and `STATE.json`, then check them against `git status`.
-2. Never start a phase until the user explicitly says "Implement Phase N". `STATE.json` → `next_phase` / `authorization_required` shows what comes next.
+## Before you edit: phase gate
+1. Read `docs/migration/PLAN.md` (its "Release roadmap" section sets the current phase order), `DECISIONS.md` and `STATE.json`, then check them against `git status`.
+2. Never start a phase until the user explicitly says "Implement Phase N", where N refers to the release roadmap. `STATE.json` → `next_phase` / `authorization_required` shows what comes next.
 3. When a phase finishes, add its commands and real results to `STATE.json` → `checks`, and its decisions to `DECISIONS.md`. That file is this project's decision log; don't create a separate `docs/decisions.md`.
 
 ## Layout (`src/codelens`)
@@ -27,27 +27,26 @@ Work happens on `migration/local-python-phase-N` branches. Python 3.12+ is decla
 - `settings`: platformdirs paths and user settings
 - `cli`: Typer commands and the exit-code mapping in `main()`
 
-Tests: `tests/local` (capture, search, sessions), `tests/generation` (generation, plus `wire_fixture.py` for deterministic streams). `tests/generation/loopback_smoke.py` is a manual script, not collected by pytest.
+Tests: `tests/unit` (pure functions, including evidence selection), `tests/local` (capture, search, sessions), `tests/generation` (generation, plus `wire_fixture.py` for deterministic streams). Manual scripts, not collected by pytest: `tests/generation/loopback_smoke.py`, `tests/eval/evidence_report.py` (offline evidence-selection score, `--suite all`) and `tests/load/load_test.py` (latency and throughput; see `docs/performance.md`).
 
 ## Commands (repo root, root `.venv`)
 ```bash
 python -m pip install -e ".[dev]"
-python -m pytest -q tests/local tests/generation
+python -m pytest -q                                     # tests/unit, tests/local, tests/generation
 ruff check . && ruff format --check .
 mypy                                                    # strict, configured in pyproject.toml
 timeout 25 python tests/generation/loopback_smoke.py    # needs loopback socket permission
 ```
-Hosted baselines (run when shared files or root tooling change):
+Website (run when `frontend/` changes):
 ```bash
-cd backend && PYTHONDONTWRITEBYTECODE=1 timeout 60 .venv/bin/python -m pytest -q -p no:cacheprovider
-cd frontend && NEXT_TELEMETRY_DISABLED=1 npm run build
+cd frontend && npm ci && NEXT_TELEMETRY_DISABLED=1 npm run build
 ```
 For manual CLI runs, set `CODELENS_HOME=$(mktemp -d)` so the user's real store is never touched. Use `CODELENS_OFFLINE=1` or `--offline` to exercise offline paths.
 
 ## Overrides of the global defaults
 - `src/codelens` uses the stdlib and dataclasses: no Pydantic, SQLAlchemy, Alembic, httpx or provider SDKs. Core dependencies are only `typer` and `platformdirs`. Ask before adding any. Future optional features (tui, mcp, other providers) go in extras.
 - Schema changes are new ordered migrations in `persistence.py`: bump `user_version` in the same transaction, back up before upgrading, and add a test that upgrades from the previous version.
-- Ruff and mypy exclude `backend/` and `frontend/`, which keep their own tooling. Don't reformat them.
+- Ruff and mypy exclude `frontend/`, which keeps its own tooling (npm, ESLint, TypeScript).
 
 ## Invariants (backed by tests or DECISIONS.md)
 - Snapshots never change once written. A refresh that finds changes creates a new session on a new snapshot, and the old one stays readable. Plain `open` always creates a new session.
@@ -63,6 +62,6 @@ For manual CLI runs, set `CODELENS_HOME=$(mktemp -d)` so the user's real store i
 - Never call a real LLM in tests; use `wire_fixture.py`. Live OpenAI/Ollama smoke runs are paid or manual, so run them only when asked and record them separately.
 
 ## Never (unless explicitly asked)
-- Read `.env`, `backend/.env*` or `backend/data/` (local secrets).
-- Deploy, publish, or change `render.yaml`, `docker-compose.yml`, `nginx.conf` or `DEPLOY.md`.
-- Edit `backend/`/`frontend/` as a side effect of migration work.
+- Read `.env`, or anything left under a local `backend/` folder (old local secrets).
+- Publish a release or deploy the site. Releases go only through the tag-triggered workflow, never an upload from a local machine; the site deploys only through Vercel's Git integration.
+- Edit `frontend/` as a side effect of CLI work, or `src/codelens` as a side effect of website work.

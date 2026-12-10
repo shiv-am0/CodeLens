@@ -1,15 +1,10 @@
 {
   "baseline_commit": "f525097",
-  "branch": "migration/local-python-phase-1",
+  "branch": "chore/retire-hosted-app",
   "initial_worktree": "clean",
-  "completed_phases": [
-    0,
-    1,
-    2
-  ],
-  "current_authorized_phase": null,
-  "next_phase": 3,
-  "authorization_required": "Implement Phase 3",
+  "current_authorized_phase": 1,
+  "next_phase": 2,
+  "authorization_required": "Implement Phase 2",
   "blockers": [],
   "checks": [
     {
@@ -101,18 +96,59 @@
       "phase": "2-hardening",
       "command": "timeout 40 python tests/generation/loopback_smoke.py",
       "result": "Passed on Python 3.13.18."
+    },
+    {
+      "phase": "R1",
+      "command": "python -m pytest -q",
+      "result": "217 passed"
+    },
+    {
+      "phase": "R1",
+      "command": "ruff check . && ruff format --check . ; mypy",
+      "result": "All checks passed; 63 files formatted; mypy: no issues in 12 source files"
+    },
+    {
+      "phase": "R1",
+      "command": "timeout 25 python tests/generation/loopback_smoke.py",
+      "result": "exit 0"
+    },
+    {
+      "phase": "R1",
+      "command": "cd frontend && NEXT_TELEMETRY_DISABLED=1 npm run build",
+      "result": "Static build passed in a scratch copy of frontend/ (the checkout's frontend/.next is root-owned from an old Docker run): / prerendered, 103 kB shared first-load JS."
+    },
+    {
+      "phase": "R1",
+      "command": "python tests/eval/evidence_report.py --suite all",
+      "result": "CodeLens 14/20 expectations, 7/81 noise (new CLI-only expectations); Go, Java, Rust 13/13 each, unchanged."
+    },
+    {
+      "phase": "R1",
+      "command": "pip install git+https://github.com/shiv-am0/CodeLens ; codelens doctor --json",
+      "result": "Installed in a fresh venv; doctor reported fts5 and schema 2."
     }
   ],
   "verification_limits": [
     "Local package verified on Linux with Python 3.12.14 and 3.13.18. macOS is untested; Windows is unsupported (os.fwalk descriptor access and fcntl locks).",
     "Both adapters verified with deterministic protocol fixtures. Manual live OpenAI coverage is limited to one overview. Live model-backed Ollama inference remains unverified.",
     "Citation checks establish source-reference validity. Generated factual accuracy and model-specific context limits require separate evaluation.",
-    "Hosted app verified through its backend tests and frontend build. Live deployment and PostgreSQL/pgvector were not exercised. MCP and TUI remain subsequent phases."
+    "Hosted app retired on 2026-12-10 (tag hosted-final). Its last verification was its backend tests and a frontend build; live deployment was never exercised. MCP and TUI are roadmap phases 4 and 5."
   ],
   "resume": "Read PLAN.md, DECISIONS.md and this file; reconcile the checkout and conversation. This record does not authorize execution.",
   "hardening": {
-    "status": "implemented, uncommitted",
+    "status": "merged (PR #2)",
     "date": "2026-12-08",
     "scope": "Typing, lint/format, ordered migration runner, unit tests, CI workflow, docs. No intended behaviour change."
+  },
+  "migration_completed_phases": [
+    0,
+    1,
+    2
+  ],
+  "roadmap": {
+    "source": "PLAN.md, section 'Release roadmap (2026-12-10)'",
+    "completed_phases": [],
+    "phase_1_status": "implemented on branch chore/retire-hosted-app; in review",
+    "hosted_final_tag": "pushed; points at 875c04a"
   }
 }
