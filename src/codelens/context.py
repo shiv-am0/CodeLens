@@ -511,6 +511,11 @@ def unfence(text: str) -> str:
     return match.group(1) if match else text
 
 
+# Rule 4 asks for the phrase plus one sentence when nothing can be answered. A longer reply
+# without citations is an answer that skipped them, not an insufficient-evidence result.
+INSUFFICIENT_LIMIT = 500
+
+
 def finish(text: str, section: str, evidence: Sequence[Evidence]) -> str:
     """Validate citations and append the file/line reference for each cited label.
 
@@ -525,6 +530,11 @@ def finish(text: str, section: str, evidence: Sequence[Evidence]) -> str:
     if not text.strip() or labels - known or (not labels and not insufficient):
         raise GenerationError(
             "Response needs valid supplied citations or an explicit 'insufficient evidence' result."
+        )
+    if not labels and len(text.strip()) > INSUFFICIENT_LIMIT:
+        raise GenerationError(
+            "An answer without citations may only report 'insufficient evidence' briefly; "
+            "longer answers must cite the supplied passages."
         )
     if section == "diagram" and (
         not any(line.lstrip().startswith(("flowchart ", "graph ")) for line in text.splitlines())
