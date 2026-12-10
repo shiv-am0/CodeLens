@@ -1,6 +1,7 @@
 // Terminal sessions replayed by <AnimatedTerminal>. Every line is real output from
-// CodeLens 0.3.0 and pipx, captured on 2026-12-10 against the Go "shop" fixture in
-// tests/eval/fixtures/go. Edits: the local path is shown as ~/projects/shop, long
+// CodeLens and pipx, captured on 2026-12-10 against the Go "shop" fixture in
+// tests/eval/fixtures/go (the version lines from a fresh 0.3.1 install; the other
+// output is unchanged between 0.3.0 and 0.3.1). Edits: the local path is shown as ~/projects/shop, long
 // output is cut where "…" appears, and pipx's PATH notes are omitted.
 
 export type TerminalStep = { command: string; output: string[] };
@@ -11,7 +12,7 @@ export const installAndSearch: TerminalStep[] = [
   {
     command: "pipx install codelens-terminal",
     output: [
-      "  installed package codelens-terminal 0.3.0, installed using Python 3.14.8",
+      "  installed package codelens-terminal 0.3.1, installed using Python 3.14.8",
       "  These apps are now globally available",
       "    - codelens",
       "done! ✨ 🌟 ✨",
@@ -36,7 +37,7 @@ export const installAndSearch: TerminalStep[] = [
 ];
 
 export const browseFiles: TerminalStep[] = [
-  { command: "codelens --version", output: ["codelens 0.3.0"] },
+  { command: "codelens --version", output: ["codelens 0.3.1"] },
   {
     command: `codelens files ${SESSION} --limit 3`,
     output: [

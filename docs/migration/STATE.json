@@ -1,8 +1,8 @@
 {
   "baseline_commit": "f525097",
-  "branch": "fix/chat-evidence",
+  "branch": "site/demo-videos",
   "initial_worktree": "clean",
-  "current_authorized_phase": 3,
+  "current_authorized_phase": null,
   "next_phase": 4,
   "authorization_required": "Implement Phase 4",
   "blockers": [],
@@ -201,6 +201,16 @@
       "phase": "0.3.1",
       "command": "python -m pytest -q ; ruff ; mypy ; loopback_smoke.py",
       "result": "236 passed; clean; smoke exit 0. Turning topic signals off makes the routes-versus-handlers test fail."
+    },
+    {
+      "phase": "0.3.1",
+      "command": "release workflow v0.3.1 ; PyPI simple index ; fresh pipx install codelens-terminal (--no-cache-dir)",
+      "result": "build, publish-pypi and github-release succeeded; PyPI lists the 0.3.1 wheel and sdist; fresh install printed codelens 0.3.1 (the 'latest' JSON lagged a few minutes behind the upload)."
+    },
+    {
+      "phase": "R3",
+      "command": "npm run media with codelens-terminal 0.3.1 (run by the user, gpt-5.5) ; review of posters and mid-video frames",
+      "result": "Ask lists all five routes from Register() with citations to routes.go L13-L36; Analyze describes gaps in plain words without 'insufficient evidence'. No paths, usernames or keys on screen. Site build shows the Capture and search, Analyze and Ask tabs; first-load JS unchanged at 150 kB; videos 2.2 MB, loaded only when played."
     }
   ],
   "verification_limits": [
@@ -224,12 +234,13 @@
     "source": "PLAN.md, section 'Release roadmap (2026-12-10)'",
     "completed_phases": [
       1,
-      2
+      2,
+      3
     ],
     "phase_1_status": "merged (PR #6)",
     "hosted_final_tag": "pushed; points at 875c04a",
     "phase_2_status": "released: codelens-terminal 0.3.0 on PyPI and GitHub Release v0.3.0 (release workflow succeeded); merged in PR #7",
-    "phase_3_status": "implemented on branch site/landing; demo recordings held back until the chat evidence fix (0.3.1) ships",
-    "chat_fix_status": "implemented on branch fix/chat-evidence (stacked on site/landing), version 0.3.1; release after merge, then re-record the demos"
+    "phase_3_status": "complete: website live at https://code-lens-chi.vercel.app (PR #8); demo videos re-recorded with 0.3.1 and added on branch site/demo-videos",
+    "chat_fix_status": "released as 0.3.1 (PR #10; PR #9 had merged into site/landing instead of main)"
   }
 }
