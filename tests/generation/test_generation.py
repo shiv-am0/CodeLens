@@ -155,6 +155,21 @@ def test_analyze_all_continues_past_a_failed_section(workspace, tmp_path):
 
 
 @pytest.mark.parametrize(
+    ("status", "advice"),
+    [(401, "Check your API credential."), (403, "Check model access."), (404, "Check the configured model")],
+)
+def test_rejected_credential_or_model_stops_analyze_all_after_one_call(workspace, tmp_path, status, advice):
+    repo, cli = workspace
+    sid = cli("open", str(repo), "--json")["session_id"]
+    cli("setup", "--provider", "openai", "--model", "chosen-model", "--json")
+    error = cli("analyze", sid, "--all", env={"OPENAI_API_KEY": "fixture", "FAIL": f"http{status}"}, code=4)
+    assert f"Provider HTTP {status}. {advice}".encode() in error
+    assert len((tmp_path / "calls").read_text().splitlines()) == 1  # Not one failing call per section.
+    saved = cli("show", sid, "overview", "--offline", "--json")
+    assert saved["status"] == "failed" and f"HTTP {status}" in saved["error"]
+
+
+@pytest.mark.parametrize(
     ("provider", "env", "usage"),
     [("openai", {"OPENAI_API_KEY": "fixture"}, {"completion_tokens": 3}), ("ollama", {}, {"eval_count": 3})],
 )

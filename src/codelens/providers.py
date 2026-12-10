@@ -57,9 +57,15 @@ def frames(url: str, body: dict[str, Any], headers: dict[str, str], local: bool)
             404: "Check the configured model and endpoint.",
             429: "Retry after the provider rate limit.",
         }
-        raise GenerationError(
-            f"Provider HTTP {exc.code}. " + advice.get(exc.code, "Check model options or provider status.")
-        ) from None
+        message = f"Provider HTTP {exc.code}. " + advice.get(
+            exc.code, "Check model options or provider status."
+        )
+        # A rejected credential, model or endpoint fails every request the same way, so it is a
+        # policy error: `analyze --all` stops at once instead of repeating it for each section.
+        # Rate limits and server errors may pass, so they stay per-section failures.
+        if exc.code in {401, 403, 404}:
+            raise PolicyError(message) from None
+        raise GenerationError(message) from None
     except (URLError, OSError, UnicodeError, HTTPException) as exc:
         raise GenerationError("Provider connection failed or the stream was interrupted.") from exc
 

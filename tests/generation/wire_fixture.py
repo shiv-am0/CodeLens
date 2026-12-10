@@ -50,6 +50,8 @@ class Transport:
         mode = os.environ.get("FAIL", "")
         if mode == "api" and "Document evidenced routes" in system:
             raise HTTPError(request.full_url, 429, "rate limited", {}, None)
+        if mode.startswith("http"):  # e.g. FAIL=http401: every request gets that status.
+            raise HTTPError(request.full_url, int(mode[4:]), "rejected", {}, None)
         first = "flowchart TD\nA-->B\n%% " if "raw Mermaid" in system else "Observation "
         last = "[E999]" if mode == "citation" else "[E1]"
         if mode == "uncited" and "Document evidenced routes" in system:
