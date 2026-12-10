@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "CodeLens - Understand Any Codebase in Minutes",
+  title: "CodeLens - Understand any codebase from your terminal",
   description:
-    "Paste any public GitHub repository and instantly receive AI-generated documentation, architecture diagrams, onboarding guidance, and intelligent answers.",
+    "A command-line tool that snapshots a repository locally, searches it offline and writes citation-backed explanations with OpenAI or Ollama.",
 };
 
 export default function RootLayout({

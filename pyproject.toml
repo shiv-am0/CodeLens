@@ -26,8 +26,8 @@ testpaths = ["tests/unit", "tests/local", "tests/generation"]
 line-length = 110
 target-version = "py312"
 src = ["src", "tests"]
-# The hosted app keeps its own tooling.
-extend-exclude = ["backend", "frontend"]
+# The website keeps its own tooling (npm, ESLint, TypeScript).
+extend-exclude = ["frontend"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RET", "PLW"]
