@@ -30,5 +30,9 @@
     "suggestions": [
       {"path": "*/service/ItemService.java", "contains": "catch (Exception e)", "why": "a swallowed exception"}
     ]
-  }
+  },
+  "chat": [
+    {"question": "Which HTTP endpoints does the item controller expose?", "expect": [{"path": "*/web/ItemController.java", "contains": "@GetMapping", "why": "the endpoint annotations"}]},
+    {"question": "Where is the application started?", "expect": [{"path": "*/ShopApplication.java", "contains": "SpringApplication.run", "why": "the entry point"}]}
+  ]
 }

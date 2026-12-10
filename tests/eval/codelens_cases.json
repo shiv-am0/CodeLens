@@ -37,5 +37,10 @@
       {"path": "src/codelens/*", "why": "the actively developed code"},
       {"path": "tests/*", "why": "test coverage informs improvement suggestions"}
     ]
-  }
+  },
+  "chat": [
+    {"question": "Which commands does the CLI provide?", "expect": [{"path": "src/codelens/cli.py", "contains": "@app.command", "why": "the command definitions"}]},
+    {"question": "How are database schema migrations applied?", "expect": [{"path": "src/codelens/persistence.py", "contains": "MIGRATIONS", "why": "the ordered migration list"}]},
+    {"question": "Where is the OpenAI API called?", "expect": [{"path": "src/codelens/providers.py", "contains": "/v1/chat/completions", "why": "the HTTP call"}]}
+  ]
 }

@@ -9,14 +9,18 @@ from codelens import context, persistence
 from codelens.application import Browser
 from codelens.context import (
     SIGNALS,
+    TOPICS,
     WINDOW,
     encode,
     finish,
     importing,
     kind,
+    question_terms,
     request,
     score,
     signature,
+    stem,
+    topic_signals,
     window,
     word,
 )
@@ -335,3 +339,60 @@ def test_substring_shortcut_never_changes_a_score(text: str) -> None:
         4 * bool(t.pattern.search("api/routes.py")) + min(3, len(t.pattern.findall(body))) for t in terms
     )
     assert score("api/routes.py", text, terms, []) == expected
+
+
+@pytest.mark.parametrize(
+    ("word", "expected"),
+    [
+        ("registered", "register"),
+        ("routes", "route"),
+        ("migrations", "migration"),
+        ("handling", "handl"),
+        ("dependencies", "dependenc"),
+        ("started", "start"),
+        ("status", "status"),
+        ("class", "class"),
+        ("string", "string"),
+        ("used", "used"),
+        ("http", "http"),
+    ],
+)
+def test_stem_trims_one_common_ending(word: str, expected: str) -> None:
+    assert stem(word) == expected
+
+
+def test_question_terms_drop_stop_words_and_repeats() -> None:
+    question = "Which HTTP routes does this service expose, and where are routes registered?"
+    assert question_terms(question) == ["http", "route", "service", "expose", "register"]
+
+
+@pytest.mark.parametrize(
+    ("question", "sections"),
+    [
+        ("Which HTTP routes does this service expose?", {"api"}),
+        ("How are database schema migrations applied?", {"database"}),
+        ("Where is the application started?", {"architecture"}),
+        ("Why does the import retry on errors?", {"suggestions"}),
+        ("What is the status of this class?", set()),
+    ],
+)
+def test_questions_borrow_the_signals_of_the_topics_they_mention(question: str, sections: set[str]) -> None:
+    picked = set(topic_signals(question_terms(question)))
+    assert {s for s in TOPICS if set(SIGNALS[s]) <= picked} == sections
+
+
+def test_chat_about_routes_gets_the_route_table_not_the_busiest_handlers(tmp_path: Path) -> None:
+    """The recorded demo's bug: handlers mention http far more often than the route table."""
+    imports = 'package api\n\nimport (\n\t"net/http"\n\t"github.com/gin-gonic/gin"\n)\n\n'
+    table = 'func Register(r *gin.Engine) {\n\tr.GET("/items", list)\n\tr.POST("/items", create)\n}\n\n'
+    handlers = "".join(
+        f"func h{i}(c *gin.Context) {{\n\tc.JSON(http.StatusOK, nil)\n\tc.Status(http.StatusCreated)\n}}\n"
+        for i in range(12)
+    )
+    evidence_paths(tmp_path, {"routes.go": imports + table + handlers}, "chat", "unused")
+    locations = Locations(tmp_path / "data", tmp_path / "config", tmp_path / "cache")
+    question = "Which HTTP routes does this service expose, and where are they registered?"
+    with persistence.connect(locations) as db:
+        sid = persistence.sessions(db, 1, 0)[0]["session_id"]
+        _, evidence = request(db, persistence.session(db, sid)["snapshot_id"], "chat", question, [], 12000)
+    assert 'r.GET("/items", list)' in evidence[0]["text"]
