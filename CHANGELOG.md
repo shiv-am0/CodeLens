@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to CodeLens are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [0.3.0] - 2026-12-10
+
+The first release on PyPI, as `codelens-terminal`: `pipx install codelens-terminal`. The command is still `codelens`.
+
+### Added
+- `codelens --version`.
+- Evidence selection recognises code shapes in Java (Spring, JAX-RS, JPA), Go (gin, echo, chi, net/http, GORM) and Rust (axum, actix, rocket, sqlx, Diesel), alongside Python and JavaScript/TypeScript.
+
+### Changed
+- **Better evidence.** Analysis sections receive passages centred on real definitions (routes, entry points, models) instead of import blocks.
+  - Lock files, minified bundles and test fixtures are no longer sent as evidence. Test files remain available to `folders`, `suggestions` and chat.
+  - On this repository, expected-code coverage rose from 7/22 to 19/22, and wasted passages fell from 44% to 12%.
+- **Instant cache hits.** Cached section answers are found without selecting evidence again: 1.18 s → 1.2 ms on a 325,000-line repository.
+- **More evidence per request.** Evidence ranking is 2–3× faster with identical results.
+- **`analyze --all` keeps going** when one section fails. It names the failed sections and exits with code 1. With `--json` it still prints every result.
+- **Stricter citations.** The citation rules in the prompt are stricter; the prompt version is now `source-passages-v2`.
+- **Clearer output-limit errors.** A response cut off at the output limit now reports the limit and suggests raising `--output-tokens`. Reasoning models spend part of that budget thinking.
+
+### Fixed
+- Diagram answers wrapped in a Markdown code fence are accepted; the fence is removed before saving.
+- Token usage is recorded for responses cut off at the output limit. Previously it was lost, although the provider still billed it.
+
+### Removed
+- The hosted web app (FastAPI backend and its Render and Docker deployment). Its last version is the git tag `hosted-final`.
+
+### Upgrade notes
+- **Paid regeneration.** Cached section answers from 0.2.0 are regenerated once, because the cache key and the evidence changed.
+- **Package rename.** The distribution was renamed from `codelens-local` to `codelens-terminal`. The command, the import name and the data directory are unchanged, so existing stores keep working. If you installed 0.2.0 from a checkout, uninstall `codelens-local` first.
+
+## [0.2.0]
+
+Unreleased on PyPI. Local snapshots, offline search, eight analysis sections, chat and export, installed from a checkout.
+
+[0.3.0]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.3.0

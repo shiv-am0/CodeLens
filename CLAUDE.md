@@ -7,7 +7,7 @@ Project rules override the global CLAUDE.md where they conflict.
 - **The website:** `frontend/` is a static Next.js 15 marketing site deployed by Vercel. It has no backend and must never call one.
 - **Retired:** the hosted web app (FastAPI backend, Render/Docker deployment) was removed on 2026-12-10; its last version is the git tag `hosted-final`. Don't restore it.
 
-Work happens on one branch per roadmap phase. Python 3.12+ is declared (`.python-version` 3.12.8); CI tests 3.12 and 3.13.
+Work happens on one branch per roadmap phase. Python 3.12+ is declared (`.python-version` 3.12.8); CI tests 3.12, 3.13 and 3.14. The package is published to PyPI as `codelens-terminal` (the command and import name stay `codelens`); `pyproject.toml` holds the only version number.
 
 ## Before you edit: phase gate
 1. Read `docs/migration/PLAN.md` (its "Release roadmap" section sets the current phase order), `DECISIONS.md` and `STATE.json`, then check them against `git status`.
@@ -36,7 +36,9 @@ python -m pytest -q                                     # tests/unit, tests/loca
 ruff check . && ruff format --check .
 mypy                                                    # strict, configured in pyproject.toml
 timeout 25 python tests/generation/loopback_smoke.py    # needs loopback socket permission
+python -m build && twine check --strict dist/* && python tests/package/check_dist.py dist   # what a release ships
 ```
+Build from a clean checkout: stale `build/` or `*.egg-info` folders can leak old files into a wheel. Releases: `docs/releasing.md`.
 Website (run when `frontend/` changes):
 ```bash
 cd frontend && npm ci && NEXT_TELEMETRY_DISABLED=1 npm run build

@@ -1,0 +1,90 @@
+# Publish CodeLens when a version tag such as v0.3.0 is pushed. See docs/releasing.md.
+#
+# Uses PyPI Trusted Publishing: GitHub proves the upload comes from this workflow with
+# a short-lived token, so no PyPI password or API token is stored anywhere. The build
+# job checks and installs the exact files to be published; the "pypi" environment's
+# required reviewer then pauses the run so those files can be downloaded and tried
+# before anything is uploaded, so TestPyPI is not needed. The PyPI project is
+# "codelens-terminal"; the command it installs is "codelens". Pre-release tags
+# (v0.4.0rc1, b1, a1) publish as PyPI pre-releases, which pip and pipx skip unless
+# asked. Every release ends with a GitHub Release holding the changelog section.
+# Actions are pinned to commit SHAs because this workflow can publish.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Check the tag matches the package version
+        id: version
+        run: |
+          version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in pyproject.toml"
+            exit 1
+          fi
+          if [[ "$version" =~ (a|b|rc)[0-9]+$ ]]; then echo "prerelease=true"; else echo "prerelease=false"; fi >> "$GITHUB_OUTPUT"
+      - run: python -m pip install build==1.6.1 twine==7.0.0
+      - run: python -m build
+      - run: twine check --strict dist/*
+      - run: python tests/package/check_dist.py dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish-pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/p/codelens-terminal
+    permissions:
+      id-token: write # Trusted Publishing: exchange a short-lived OIDC token for upload rights.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  github-release:
+    needs: [build, publish-pypi]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # Create the GitHub Release.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: Create the release with this version's changelog section
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # Print from this version's "## [x.y.z]" heading up to the next "## [" heading.
+          awk -v heading="## [$version]" 'index($0, "## [") == 1 { keep = index($0, heading) == 1 } keep' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "::error::CHANGELOG.md has no section for $version"; exit 1; }
+          prerelease=()
+          if [ "${{ needs.build.outputs.prerelease }}" = "true" ]; then prerelease=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" dist/* --title "CodeLens $version" --notes-file notes.md \
+            --verify-tag "${prerelease[@]}"

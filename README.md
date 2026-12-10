@@ -11,23 +11,28 @@ CodeLens is a command-line tool that captures a repository into a local snapshot
 
 ## Requirements
 
-- Python 3.12 or newer (tested on 3.12 and 3.13).
+- Python 3.12 or newer (tested on 3.12, 3.13 and 3.14).
 - Linux or macOS. Capture uses descriptor-relative file access and generation uses file locks, so Windows is not supported yet.
 - Git, to respect a repository's ignore rules and to capture GitHub revisions.
 
 ## Install
 
-CodeLens is not on PyPI yet. Install it from GitHub with [pipx](https://pipx.pypa.io) or [uv](https://docs.astral.sh/uv/), which put the `codelens` command on your PATH in an isolated environment:
+CodeLens is published on PyPI as [`codelens-terminal`](https://pypi.org/project/codelens-terminal/); the command it installs is `codelens`. Install it with [pipx](https://pipx.pypa.io) or [uv](https://docs.astral.sh/uv/). Both put the command on your PATH in its own isolated environment:
 
 ```bash
-pipx install git+https://github.com/shiv-am0/CodeLens
+pipx install codelens-terminal
 # or
-uv tool install git+https://github.com/shiv-am0/CodeLens
+uv tool install codelens-terminal
 ```
+
+Plain `pip install codelens-terminal` works too, inside a virtual environment.
+
+**Other installs.** Run `pipx upgrade codelens-terminal` to upgrade. To try the latest unreleased code, use `pipx install git+https://github.com/shiv-am0/CodeLens`.
 
 Check the installation:
 
 ```bash
+codelens --version
 codelens doctor
 ```
 
@@ -139,7 +144,7 @@ mypy                                # strict type check of src/codelens
 python -m pytest -q                 # tests/unit, tests/local, tests/generation
 ```
 
-The integration tests run the installed `codelens` executable in fresh processes, so install the package first. CI runs the same checks on Python 3.12 and 3.13.
+The integration tests run the installed `codelens` executable in fresh processes, so install the package first. CI runs the same checks on Python 3.12, 3.13 and 3.14, and builds the wheel and sdist and installs each outside the checkout (`tests/package/check_dist.py`). Releases are published by `.github/workflows/release.yml`; see `docs/releasing.md`.
 
 Other tools:
 - `tests/eval/evidence_report.py` scores evidence selection offline.
@@ -151,4 +156,8 @@ Schema changes go in a new step appended to `MIGRATIONS` in `src/codelens/persis
 ## Project status
 
 - **Hosted demo retired.** CodeLens began as a hosted web app (FastAPI and Next.js). That app has been retired in favour of this CLI; its last version is preserved at the git tag [`hosted-final`](https://github.com/shiv-am0/CodeLens/tree/hosted-final).
-- **Next:** a PyPI release, a project website, and an MCP server so AI coding assistants can use CodeLens directly.
+- **Next:** a project website, and an MCP server so AI coding assistants can use CodeLens directly.
+
+## License
+
+MIT. See [LICENSE](https://github.com/shiv-am0/CodeLens/blob/main/LICENSE).

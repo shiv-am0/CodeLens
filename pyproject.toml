@@ -3,11 +3,35 @@ requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "codelens-local"
-version = "0.2.0"
-description = "Local repository snapshots, evidence-based analysis and saved conversations"
+name = "codelens-terminal"
+version = "0.3.0"
+description = "Understand any codebase from your terminal: local snapshots, offline search and citation-backed AI analysis"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Shivam Srivastava" }]
+keywords = ["code analysis", "codebase", "documentation", "llm", "rag", "cli", "openai", "ollama", "sqlite"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Documentation",
+    "Topic :: Utilities",
+]
 requires-python = ">=3.12"
 dependencies = ["typer>=0.29.2,<0.30", "platformdirs>=4.14.8,<5"]
+
+[project.urls]
+Homepage = "https://github.com/shiv-am0/CodeLens"
+Repository = "https://github.com/shiv-am0/CodeLens"
+Issues = "https://github.com/shiv-am0/CodeLens/issues"
+Changelog = "https://github.com/shiv-am0/CodeLens/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 # Contributor tooling only; end users install the core dependencies above.
