@@ -54,6 +54,8 @@ class Transport:
             raise HTTPError(request.full_url, int(mode[4:]), "rejected", {}, None)
         first = "flowchart TD\nA-->B\n%% " if "raw Mermaid" in system else "Observation "
         last = "[E999]" if mode == "citation" else "[E1]"
+        if "usable README" in system and mode != "citation":  # Cites inside an HTML comment.
+            first, last = "# Demo\n\nRun python main.py.\n", "<!-- [E1] -->"
         if mode == "uncited" and "Document evidenced routes" in system:
             last = "in routes.py"  # Names a file but carries no [E1] label, so validation fails.
         reason = "length" if mode == "length" else "stop"  # "length": cut off at the output limit.

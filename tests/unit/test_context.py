@@ -238,6 +238,19 @@ def test_rejects_missing_or_unknown_citations(text: str) -> None:
         finish(text, "overview", EVIDENCE)
 
 
+def test_readme_cites_in_html_comments_and_gets_comment_references() -> None:
+    reply = "# Demo\n\nInstall with pip.\n<!-- [E1] -->\n\nConfigure the database.\n<!-- [E2] -->"
+    result = finish(reply, "readme", EVIDENCE)
+    assert result == reply + "\n\n<!-- [E1] app.py:L3-L9 -->\n<!-- [E2] db.py:L1-L4 -->"
+    visible = re.sub(r"<!--.*?-->", "", result, flags=re.DOTALL)
+    assert "[E" not in visible  # Rendered, the README shows no labels or references.
+
+
+def test_readme_without_any_citation_is_still_rejected() -> None:
+    with pytest.raises(GenerationError, match="citations"):
+        finish("# Demo\n\nInstall with pip, then run it.", "readme", EVIDENCE)
+
+
 def test_long_uncited_answer_cannot_pass_by_mentioning_insufficient_evidence() -> None:
     answer = (
         "The database stores users, orders and invoices in three tables. " * 8

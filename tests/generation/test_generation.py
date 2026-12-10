@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -152,6 +153,17 @@ def test_analyze_all_continues_past_a_failed_section(workspace, tmp_path):
     assert [r["section"] for r in again if not r["cached"]] == ["api"]
     assert all(r["status"] == "complete" for r in again)
     assert len((tmp_path / "calls").read_text().splitlines()) == 9
+
+
+def test_readme_section_completes_with_citations_hidden_in_comments(workspace):
+    repo, cli = workspace
+    sid = cli("open", str(repo), "--json")["session_id"]
+    cli("setup", "--provider", "ollama", "--model", "fixture-local", "--json")
+    assert cli("analyze", sid, "--section", "readme", "--json")[0]["status"] == "complete"
+    body = cli("show", sid, "readme", "--offline", "--json")["body"]
+    assert body.startswith("# Demo") and "<!-- [E1] -->" in body
+    assert "<!-- [E1] " in body.split("<!-- [E1] -->", 1)[1]  # The reference list is a comment too.
+    assert "[E" not in re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
 
 
 @pytest.mark.parametrize(
