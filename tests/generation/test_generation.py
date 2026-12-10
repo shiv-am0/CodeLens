@@ -166,6 +166,29 @@ def test_readme_section_completes_with_citations_hidden_in_comments(workspace):
     assert "[E" not in re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
 
 
+def test_render_formats_sections_diagrams_and_chat_for_the_terminal(workspace):
+    repo, cli = workspace
+    sid = cli("open", str(repo), "--json")["session_id"]
+    cli("setup", "--provider", "ollama", "--model", "fixture-local", "--json")
+    cli("analyze", sid, "--section", "readme", "--json")
+    cli("analyze", sid, "--section", "diagram", "--json")
+    cli("ask", sid, "Which widgets route exists?", "--json")
+
+    readme = cli("show", sid, "readme", "--offline", "--render", raw=True).decode()
+    assert "Demo" in readme and "# Demo" not in readme
+    assert "[E" not in readme and "<!--" not in readme  # Citations stay hidden in comments.
+
+    diagram = cli("show", sid, "diagram", "--offline", "--render", full=True)
+    assert b"flowchart TD" in diagram.stdout and b"--format mermaid" in diagram.stderr
+
+    chat = cli("history", sid, "--offline", "--render", raw=True).decode()
+    assert "You" in chat and "CodeLens" in chat and "Which widgets route exists?" in chat
+    assert "###" not in chat
+
+    assert b"--render or --json" in cli("show", sid, "readme", "--render", "--json", code=2)
+    assert b"--render or --json" in cli("history", sid, "--render", "--json", code=2)
+
+
 @pytest.mark.parametrize(
     ("status", "advice"),
     [(401, "Check your API credential."), (403, "Check model access."), (404, "Check the configured model")],

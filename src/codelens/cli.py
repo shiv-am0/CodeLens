@@ -21,6 +21,7 @@ Json = Annotated[bool, typer.Option("--json", help="Write one JSON result.")]
 Offline = Annotated[bool, typer.Option("--offline", help="Block network operations.")]
 Limit = Annotated[int, typer.Option(min=1, max=100)]
 Offset = Annotated[int, typer.Option(min=0)]
+Render = Annotated[bool, typer.Option("--render", help="Format the Markdown for reading in the terminal.")]
 # The PyPI distribution name. The command and the import name are both `codelens`.
 DISTRIBUTION = "codelens-terminal"
 
@@ -251,9 +252,41 @@ def ask(
 
 
 @app.command("history")
-def conversation(session_id: str, offline: Offline = False, json_output: Json = False) -> None:
+def conversation(
+    session_id: str, offline: Offline = False, json_output: Json = False, render: Render = False
+) -> None:
     """Read the saved dialogue, including partial answers, in conversation order."""
-    display(Browser(offline).history(session_id), json_output)
+    if render and json_output:
+        raise ValueError("Choose either --render or --json.")
+    messages = Browser(offline).history(session_id)
+    if render:
+        render_markdown(transcript(messages))
+    else:
+        display(messages, json_output)
+
+
+def render_markdown(markdown: str) -> None:
+    """Print Markdown formatted for the terminal.
+
+    rich (also required by Typer) is imported only here, so other commands start as fast as
+    before. Control characters are escaped first, so text that reached an answer cannot drive
+    the terminal, and rich's Markdown renderer prints [style] markup literally. HTML comments,
+    such as a README's citations, are hidden; the plain view still shows them.
+    """
+    from rich.console import Console
+    from rich.markdown import Markdown
+
+    Console().print(Markdown(printable(markdown)))
+
+
+def transcript(messages: list[Record]) -> str:
+    """The saved dialogue as Markdown, one heading per turn, marking unfinished answers."""
+    turns = []
+    for message in messages:
+        speaker = "You" if message["role"] == "user" else "CodeLens"
+        note = "" if message["status"] == "complete" else f" *({message['status']})*"
+        turns.append(f"### {speaker}{note}\n\n{message['content']}")
+    return "\n\n".join(turns) or "No messages yet."
 
 
 def write_text(body: str) -> None:
@@ -270,15 +303,29 @@ def show(
     version: int | None = None,
     offline: Offline = False,
     json_output: Json = False,
+    render: Render = False,
 ) -> None:
     """Read the last selected completed section, or inspect a specific version ID."""
+    if render and json_output:
+        raise ValueError("Choose either --render or --json.")
     item = Browser(offline).artifact(session_id, section, version)
     if json_output:
         display(item, True)
-    else:
-        if item["status"] != "complete":
-            typer.echo(f"Saved {item['status']} attempt {item['id']}: {item['error'] or ''}", err=True)
+        return
+    if item["status"] != "complete":
+        typer.echo(f"Saved {item['status']} attempt {item['id']}: {item['error'] or ''}", err=True)
+    if not render:
         write_text(item["body"])
+    elif item["format"] == "mermaid":
+        # A terminal cannot draw the diagram, so show its source and say how to render it.
+        typer.echo(
+            f"Diagram source below. To see it drawn: codelens export {printable(session_id)} "
+            "--format mermaid --output diagram.mmd, then open it in a Mermaid viewer.",
+            err=True,
+        )
+        render_markdown(f"```mermaid\n{item['body']}\n```")
+    else:
+        render_markdown(item["body"])
 
 
 @app.command("export")
