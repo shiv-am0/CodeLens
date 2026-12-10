@@ -6,7 +6,8 @@
     "dev": "next dev --port 3000",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "eslint .",
+    "media": "bash media/record.sh"
   },
   "dependencies": {
     "clsx": "^2.1.1",
