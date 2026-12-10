@@ -1,6 +1,6 @@
 {
   "baseline_commit": "f525097",
-  "branch": "site/landing",
+  "branch": "fix/chat-evidence",
   "initial_worktree": "clean",
   "current_authorized_phase": 3,
   "next_phase": 4,
@@ -191,6 +191,16 @@
       "phase": "R3",
       "command": "npm run media (run by the user, gpt-5.5)",
       "result": "Both tapes recorded (analyze 17 s, ask 38 s). Ask showed 'insufficient evidence' because chat selected routes.go L27-L50 instead of Register() at L16-L22; reproduced offline. Recordings held back."
+    },
+    {
+      "phase": "0.3.1",
+      "command": "python tests/eval/evidence_report.py --suite all (chat questions added before the fix)",
+      "result": "Chat 7/9 before, 8/9 after; the recorded Go route question passes; section scores unchanged; total 57/68 -> 58/68."
+    },
+    {
+      "phase": "0.3.1",
+      "command": "python -m pytest -q ; ruff ; mypy ; loopback_smoke.py",
+      "result": "236 passed; clean; smoke exit 0. Turning topic signals off makes the routes-versus-handlers test fail."
     }
   ],
   "verification_limits": [
@@ -219,6 +229,7 @@
     "phase_1_status": "merged (PR #6)",
     "hosted_final_tag": "pushed; points at 875c04a",
     "phase_2_status": "released: codelens-terminal 0.3.0 on PyPI and GitHub Release v0.3.0 (release workflow succeeded); merged in PR #7",
-    "phase_3_status": "implemented on branch site/landing; demo recordings held back until the chat evidence fix (0.3.1) ships"
+    "phase_3_status": "implemented on branch site/landing; demo recordings held back until the chat evidence fix (0.3.1) ships",
+    "chat_fix_status": "implemented on branch fix/chat-evidence (stacked on site/landing), version 0.3.1; release after merge, then re-record the demos"
   }
 }

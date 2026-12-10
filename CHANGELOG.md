@@ -2,9 +2,16 @@
 
 All notable changes to CodeLens are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.1] - 2026-12-10
+
+### Fixed
+- **Chat now finds the code a question is about.**
+  - Question words are matched without their endings: "registered" finds `Register`, and "routes" finds `route`.
+  - Questions that mention routes, tables, entry points or errors use the same code patterns as the matching analysis section.
+  - Before this fix, "Which HTTP routes does this service expose?" could be answered from handler bodies that mention HTTP, instead of the route table.
 
 ### Changed
+- Answers use the exact phrase "insufficient evidence" only when the passages cannot answer at all. Partial gaps are now described in plain words. The prompt version is now `source-passages-v3`, so cached sections regenerate once.
 - The PyPI "Homepage" link points to the website, https://code-lens-chi.vercel.app.
 
 ## [0.3.0] - 2026-12-10
@@ -40,4 +47,5 @@ The first release on PyPI, as `codelens-terminal`: `pipx install codelens-termin
 
 Unreleased on PyPI. Local snapshots, offline search, eight analysis sections, chat and export, installed from a checkout.
 
+[0.3.1]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.3.1
 [0.3.0]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.3.0
