@@ -139,9 +139,19 @@ def useful(section: str, evidence: list[Evidence]) -> list[Evidence]:
 
 
 def report(db: sqlite3.Connection, snapshot: str, budget: int, cases: dict[str, Any]) -> dict[str, Any]:
+    """Score every analysis section, then every chat question in the cases file.
+
+    A chat question is scored like a section under the key "chat N"; its case is
+    {"question": ..., "expect": [expectations]}.
+    """
+    runs = [(section, section, None, cases.get("sections", {}).get(section, [])) for section in SECTIONS]
+    runs += [
+        (f"chat {n}", "chat", case["question"], case["expect"])
+        for n, case in enumerate(cases.get("chat", []), start=1)
+    ]
     sections: dict[str, Any] = {}
-    for section in SECTIONS:
-        _, evidence = request(db, snapshot, section, None, [], budget)
+    for key, section, question, wanted in runs:
+        _, evidence = request(db, snapshot, section, question, [], budget)
         passages = [
             {
                 "label": item["label"],
@@ -153,10 +163,10 @@ def report(db: sqlite3.Connection, snapshot: str, budget: int, cases: dict[str, 
             for item in evidence
         ]
         expectations = [
-            {**expectation, "met": met(expectation, useful(section, evidence))}
-            for expectation in cases.get("sections", {}).get(section, [])
+            {**expectation, "met": met(expectation, useful(section, evidence))} for expectation in wanted
         ]
-        sections[section] = {
+        sections[key] = {
+            "question": question,
             "passages": passages,
             "noise": sum(is_noise(section, p["flags"]) for p in passages),
             "expectations": expectations,
@@ -175,8 +185,9 @@ def show(result: dict[str, Any]) -> None:
     for name, section in result["sections"].items():
         expectations = section["expectations"]
         hits = sum(e["met"] for e in expectations)
+        asked = f" ({section['question']})" if section.get("question") else ""
         print(
-            f"== {name}: {len(section['passages'])} passages, {section['noise']} noise, "
+            f"== {name}{asked}: {len(section['passages'])} passages, {section['noise']} noise, "
             f"expectations {hits}/{len(expectations)}"
         )
         for p in section["passages"]:
@@ -257,14 +268,19 @@ def main() -> None:
 
 def summary(results: dict[str, dict[str, Any]]) -> None:
     """One line per suite and section, then the totals."""
-    names = list(SECTIONS)
+    names = [*SECTIONS, "chat"]
     print(f"{'suite':<10}" + "".join(f"{n[:8]:>10}" for n in names) + f"{'met':>8}{'noise':>9}")
     for suite, result in results.items():
         cells = []
         for n in names:
-            section = result["sections"][n]
-            hits = sum(e["met"] for e in section["expectations"])
-            cells.append(f"{hits}/{len(section['expectations'])}")
+            # The chat column adds up every "chat N" question.
+            expectations = [
+                e
+                for key, s in result["sections"].items()
+                if key == n or key.startswith(f"{n} ")
+                for e in s["expectations"]
+            ]
+            cells.append(f"{sum(e['met'] for e in expectations)}/{len(expectations)}")
         met = f"{result['expectations_met']}/{result['expectations_total']}"
         print(
             f"{suite:<10}"

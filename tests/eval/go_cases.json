@@ -30,5 +30,9 @@
     "suggestions": [
       {"path": "internal/store/models.go", "contains": "panic(err)", "why": "a crash on a connection error"}
     ]
-  }
+  },
+  "chat": [
+    {"question": "Which HTTP routes does this service expose, and where are they registered?", "expect": [{"path": "internal/api/routes.go", "contains": "func Register", "why": "the route table, as asked in the recorded demo"}]},
+    {"question": "How are the database tables created?", "expect": [{"path": "migrations/*.sql", "contains": "CREATE TABLE", "why": "the schema"}]}
+  ]
 }
