@@ -21,6 +21,33 @@ Json = Annotated[bool, typer.Option("--json", help="Write one JSON result.")]
 Offline = Annotated[bool, typer.Option("--offline", help="Block network operations.")]
 Limit = Annotated[int, typer.Option(min=1, max=100)]
 Offset = Annotated[int, typer.Option(min=0)]
+# The PyPI distribution name. The command and the import name are both `codelens`.
+DISTRIBUTION = "codelens-terminal"
+
+
+def show_version(value: bool) -> None:
+    """Print the installed distribution's version, the single source being pyproject.toml."""
+    if not value:
+        return
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        installed = version(DISTRIBUTION)
+    except PackageNotFoundError:  # Running from a source tree that was never installed.
+        installed = "unknown (not installed)"
+    typer.echo(f"codelens {installed}")
+    raise typer.Exit()
+
+
+@app.callback()
+def root(
+    version: Annotated[
+        bool,
+        typer.Option("--version", callback=show_version, is_eager=True, help="Show the version and exit."),
+    ] = False,
+) -> None:
+    # Typer calls this before any command; it only hosts the global --version option.
+    return
 
 
 def printable(value: object) -> str:
