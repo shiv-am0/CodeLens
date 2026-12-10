@@ -5,8 +5,10 @@ import json
 import re
 import sqlite3
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
+from . import retrieval
 from .domain import Evidence, GenerationError, Message
 from .retrieval import lines
 
@@ -136,6 +138,21 @@ def encode(value: Any) -> str:
 
 def signature(value: Any) -> str:
     return hashlib.sha256(encode(value).encode()).hexdigest()
+
+
+# A section's evidence depends only on the snapshot (never changed once written), the
+# section, the settings (the input budget) and the code that selects it. Hashing that
+# code's source makes any change to selection invalidate cached answers automatically;
+# a hand-bumped version could be forgotten and serve answers built from evidence the
+# current code would not pick. Even a comment edit here therefore regenerates once.
+SELECTION_FINGERPRINT = hashlib.sha256(
+    Path(__file__).read_bytes() + Path(retrieval.__file__).read_bytes()
+).hexdigest()
+
+
+def section_key(snapshot: str, section: str, config: dict[str, Any]) -> str:
+    """Cache key for a section answer, computed without selecting any evidence."""
+    return signature([snapshot, section, config, PROMPT_VERSION, SELECTION_FINGERPRINT])
 
 
 # Dependency lock files across ecosystems; any other *.lock name is caught by its suffix.

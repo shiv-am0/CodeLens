@@ -65,22 +65,28 @@ class Analysis:
                             ).fetchall()
                         )
                     )
-                messages, evidence = context.request(
-                    db, snapshot, section, question, history, config.input_bytes
-                )
-                key = context.signature(
-                    [snapshot, section, messages, evidence, asdict(config), context.PROMPT_VERSION]
-                )
-                with persistence.writer(db):
-                    if section != "chat" and not regenerate:
+                else:
+                    # Look the answer up before selecting evidence: the key does not need it.
+                    key = context.section_key(snapshot, section, asdict(config))
+                    hit = None
+                    if not regenerate:
                         hit = db.execute(
                             """SELECT * FROM generation WHERE cache_key=? AND status='complete'
                                           ORDER BY id DESC LIMIT 1""",
                             (key,),
                         ).fetchone()
-                        if hit:
+                    if hit:
+                        with persistence.writer(db):
                             db.execute("INSERT OR REPLACE INTO artifact_link VALUES(?,?)", (sid, hit["id"]))
-                            return dict(records.unpack(hit), session_id=sid, cached=True)
+                        return dict(records.unpack(hit), session_id=sid, cached=True)
+                messages, evidence = context.request(
+                    db, snapshot, section, question, history, config.input_bytes
+                )
+                if section == "chat":  # Chat turns are never served from the cache.
+                    key = context.signature(
+                        [snapshot, section, messages, evidence, asdict(config), context.PROMPT_VERSION]
+                    )
+                with persistence.writer(db):
                     gid = persistence.insert(
                         db,
                         """INSERT INTO generation(session_id,snapshot_id,section,question,
