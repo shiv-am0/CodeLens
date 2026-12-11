@@ -13,7 +13,7 @@ from .domain import Evidence, GenerationError, Message
 from .retrieval import lines
 
 # Part of the cache key: changing RULES or SECTIONS needs a new version so old answers regenerate.
-PROMPT_VERSION = "source-passages-v3"
+PROMPT_VERSION = "source-passages-v4"
 # The words rank both repository paths and source contents.
 SECTIONS = {
     "overview": ("Explain purpose, main capabilities and stack.", "readme package pyproject main"),
@@ -38,7 +38,9 @@ SECTIONS = {
         "main import service route database model docker cli command",
     ),
     "readme": (
-        "Write a usable README covering supported installation, configuration and usage.",
+        "Write a usable README covering supported installation, configuration and usage. Put citations in "
+        "HTML comments such as <!-- [E1] --> right after the paragraph, list or code block they support, so "
+        "the rendered README shows no labels.",
         "readme setup pyproject package requirements docker cli",
     ),
     "suggestions": (
@@ -511,6 +513,11 @@ def unfence(text: str) -> str:
     return match.group(1) if match else text
 
 
+# Rule 4 asks for the phrase plus one sentence when nothing can be answered. A longer reply
+# without citations is an answer that skipped them, not an insufficient-evidence result.
+INSUFFICIENT_LIMIT = 500
+
+
 def finish(text: str, section: str, evidence: Sequence[Evidence]) -> str:
     """Validate citations and append the file/line reference for each cited label.
 
@@ -526,15 +533,23 @@ def finish(text: str, section: str, evidence: Sequence[Evidence]) -> str:
         raise GenerationError(
             "Response needs valid supplied citations or an explicit 'insufficient evidence' result."
         )
+    if not labels and len(text.strip()) > INSUFFICIENT_LIMIT:
+        raise GenerationError(
+            "An answer without citations may only report 'insufficient evidence' briefly; "
+            "longer answers must cite the supplied passages."
+        )
     if section == "diagram" and (
         not any(line.lstrip().startswith(("flowchart ", "graph ")) for line in text.splitlines())
         or "```" in text
     ):
         raise GenerationError("Expected a raw Mermaid flowchart with evidence comments.")
-    prefix = "%% " if section == "diagram" else ""
     references = [
-        f"{prefix}[{r['label']}] {r['path']}:L{r['start']}-L{r['end']}"
-        for r in evidence
-        if r["label"] in labels
+        f"[{r['label']}] {r['path']}:L{r['start']}-L{r['end']}" for r in evidence if r["label"] in labels
     ]
+    # Keep references in the form the section's own citations use, so a rendered diagram or
+    # README shows none of them: Mermaid comments for diagrams, HTML comments for READMEs.
+    if section == "diagram":
+        references = [f"%% {line}" for line in references]
+    elif section == "readme":
+        references = [f"<!-- {line} -->" for line in references]
     return text + ("\n\n" + "\n".join(references) if references else "")

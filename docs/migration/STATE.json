@@ -1,6 +1,6 @@
 {
   "baseline_commit": "f525097",
-  "branch": "site/demo-videos",
+  "branch": "fix/0.3.2",
   "initial_worktree": "clean",
   "current_authorized_phase": null,
   "next_phase": 4,
@@ -211,6 +211,26 @@
       "phase": "R3",
       "command": "npm run media with codelens-terminal 0.3.1 (run by the user, gpt-5.5) ; review of posters and mid-video frames",
       "result": "Ask lists all five routes from Register() with citations to routes.go L13-L36; Analyze describes gaps in plain words without 'insufficient evidence'. No paths, usernames or keys on screen. Site build shows the Capture and search, Analyze and Ask tabs; first-load JS unchanged at 150 kB; videos 2.2 MB, loaded only when played."
+    },
+    {
+      "phase": "0.3.2",
+      "command": "python -m pytest -q",
+      "result": "247 passed (236 before: 11 new tests for the four fixes)"
+    },
+    {
+      "phase": "0.3.2",
+      "command": "ruff check . && ruff format --check . ; mypy",
+      "result": "clean; mypy: no issues in 12 source files"
+    },
+    {
+      "phase": "0.3.2",
+      "command": "mutation checks: each fix reverted in place, its new tests run",
+      "result": "401/403/404 stop: 3 failed on old providers.py; brief-uncited rule: 2 failed when disabled; README comments: 2 failed when removed"
+    },
+    {
+      "phase": "0.3.2",
+      "command": "read-only diagnosis of the user's gpt-4o-mini run (/tmp/tmp.atsBQpuWHI)",
+      "result": "readme failed 5 of 5 with zero citation labels; database failed once without citations, then passed; the diagram's blank boxes came from Mermaid CLI's HTML labels opened in Pinta, not from CodeLens"
     }
   ],
   "verification_limits": [
@@ -241,6 +261,7 @@
     "hosted_final_tag": "pushed; points at 875c04a",
     "phase_2_status": "released: codelens-terminal 0.3.0 on PyPI and GitHub Release v0.3.0 (release workflow succeeded); merged in PR #7",
     "phase_3_status": "complete: website live at https://code-lens-chi.vercel.app (PR #8); demo videos re-recorded with 0.3.1 and added on branch site/demo-videos",
-    "chat_fix_status": "released as 0.3.1 (PR #10; PR #9 had merged into site/landing instead of main)"
+    "chat_fix_status": "released as 0.3.1 (PR #10; PR #9 had merged into site/landing instead of main)",
+    "fix_0_3_2_status": "implemented on branch fix/0.3.2 (worktree), committed locally, not pushed; release needs a merged PR, tag v0.3.2 and approval"
   }
 }

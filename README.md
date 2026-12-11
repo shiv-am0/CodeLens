@@ -101,7 +101,7 @@ codelens setup --provider ollama --model "$OLLAMA_MODEL"
 **Sections.** `analyze --section NAME` accepts **overview, architecture, folders, api, database, diagram, readme, suggestions**. `analyze --all` runs all eight in order.
 
 **Failures and retries.**
-- A failed section is reported by name, and the remaining sections still run.
+- A failed section is reported by name, and the remaining sections still run. A rejected API key, model or endpoint (HTTP 401, 403 or 404) stops the run at once instead, since every section would fail the same way.
 - Rerunning reuses completed sections when the snapshot, settings and CodeLens's evidence selection are unchanged, and retries the rest.
 - `--regenerate` creates a new version on the same evidence. `show SESSION SECTION --version ID` reads a specific attempt.
 
@@ -114,18 +114,21 @@ codelens setup --provider ollama --model "$OLLAMA_MODEL"
 **Budgets.**
 - Each request sends bounded source passages, with exact file/line references appended to valid citations.
 - Tune `--input-bytes` and `--output-tokens` in `setup` to fit your model. Reasoning models spend part of the output budget thinking, so they need a larger `--output-tokens`.
-- A response counts as complete only if it ends normally and cites supplied evidence (or states "insufficient evidence").
+- A response counts as complete only if it ends normally and cites supplied evidence, or briefly states "insufficient evidence". Diagrams cite in `%%` comments and READMEs in `<!-- -->` comments, so neither shows labels when rendered.
 - Factual accuracy and Mermaid syntax still deserve review.
 
 ```bash
-codelens show SESSION overview --offline
-codelens history SESSION --offline
+codelens show SESSION overview --offline            # one section, as saved Markdown
+codelens show SESSION overview --offline --render   # the same, formatted for the terminal
+codelens history SESSION --offline --render         # the chat, formatted
 codelens export SESSION --format markdown --offline --output analysis.md
 codelens export SESSION --format json --offline --output session.json
 codelens export SESSION --format mermaid --offline --output diagram.mmd
 ```
 
 Markdown and JSON exports include saved versions, chat and the source excerpts used. The Mermaid export writes the selected diagram as raw source. Omit `--output` to write to stdout.
+
+To see the diagram drawn, open the `.mmd` file (or the Markdown export) in a Mermaid-aware viewer, such as VS Code's Markdown preview with Mermaid support or https://mermaid.live. SVGs rendered by Mermaid CLI keep their labels as HTML, which browsers display but many image viewers and editors leave blank; open them in a browser, or render a PNG instead.
 
 ## Data, privacy and offline mode
 

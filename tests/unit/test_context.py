@@ -8,6 +8,7 @@ import pytest
 from codelens import context, persistence
 from codelens.application import Browser
 from codelens.context import (
+    INSUFFICIENT_LIMIT,
     SIGNALS,
     TOPICS,
     WINDOW,
@@ -235,6 +236,35 @@ def test_cited_answer_gets_reference_lines_for_cited_labels_only() -> None:
 def test_rejects_missing_or_unknown_citations(text: str) -> None:
     with pytest.raises(GenerationError):
         finish(text, "overview", EVIDENCE)
+
+
+def test_readme_cites_in_html_comments_and_gets_comment_references() -> None:
+    reply = "# Demo\n\nInstall with pip.\n<!-- [E1] -->\n\nConfigure the database.\n<!-- [E2] -->"
+    result = finish(reply, "readme", EVIDENCE)
+    assert result == reply + "\n\n<!-- [E1] app.py:L3-L9 -->\n<!-- [E2] db.py:L1-L4 -->"
+    visible = re.sub(r"<!--.*?-->", "", result, flags=re.DOTALL)
+    assert "[E" not in visible  # Rendered, the README shows no labels or references.
+
+
+def test_readme_without_any_citation_is_still_rejected() -> None:
+    with pytest.raises(GenerationError, match="citations"):
+        finish("# Demo\n\nInstall with pip, then run it.", "readme", EVIDENCE)
+
+
+def test_long_uncited_answer_cannot_pass_by_mentioning_insufficient_evidence() -> None:
+    answer = (
+        "The database stores users, orders and invoices in three tables. " * 8
+        + "Insufficient evidence for indexes."
+    )
+    with pytest.raises(GenerationError, match="briefly"):
+        finish(answer, "database", EVIDENCE)
+
+
+def test_brief_insufficient_evidence_reply_up_to_the_limit_is_accepted() -> None:
+    reply = "Insufficient evidence: " + "x" * (INSUFFICIENT_LIMIT - len("Insufficient evidence: "))
+    assert finish(reply, "database", EVIDENCE) == reply
+    with pytest.raises(GenerationError):
+        finish(reply + "x", "database", EVIDENCE)
 
 
 def test_explicit_insufficient_evidence_is_accepted_without_citations() -> None:
