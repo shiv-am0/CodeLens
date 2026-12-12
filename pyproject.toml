@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codelens-terminal"
-version = "0.3.2"
+version = "0.3.3"
 description = "Understand any codebase from your terminal: local snapshots, offline search and citation-backed AI analysis"
 readme = "README.md"
 license = "MIT"

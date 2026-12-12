@@ -41,23 +41,24 @@ codelens doctor
 ## Quick start
 
 ```bash
-# 1. Capture a repository (a local directory, or a public GitHub repository).
-codelens open . --json
-codelens open https://github.com/octocat/Hello-World --ref master
+# 1. Capture a repository: a local directory, or a public GitHub repository
+#    (codelens open https://github.com/octocat/Hello-World --ref master).
+codelens open .
 
-# 2. Browse and search it offline, using the session ID printed by open.
-codelens files SESSION --limit 20
-codelens search SESSION "repository"
-codelens source SESSION README.md --start 1 --end 20 --offline
+# 2. Browse and search it offline. `last` means the session you just opened.
+codelens files last --limit 20
+codelens search last "repository"
+codelens source last README.md --start 1 --end 20 --offline
 
 # 3. Choose a model, then generate analysis and ask questions.
 export OPENAI_API_KEY=...            # only for OpenAI
 codelens setup --provider openai --model "$OPENAI_MODEL"
-codelens analyze SESSION --all
-codelens ask SESSION "Where does a repository snapshot get saved?"
+codelens analyze last --all
+codelens show last overview --render
+codelens ask last "Where does a repository snapshot get saved?"
 
 # 4. Export what you saved.
-codelens export SESSION --format markdown --offline --output analysis.md
+codelens export last --format markdown --offline --output analysis.md
 ```
 
 ## Capturing and browsing
@@ -72,6 +73,7 @@ codelens refresh SESSION
 ```
 
 - **Sessions.** Each `open` starts an independent session. `refresh` returns the same session for an identical snapshot, or a new linked session when the source changed.
+- **Naming a session.** Wherever `SESSION` appears, use the full ID printed by `open`, a unique prefix of at least 6 characters (like git's short hashes), or `last` for the most recently created session. `codelens sessions list` shows them all.
 - **Snapshots stay readable.** Snapshots never change once saved. Stored paths, search hits and inclusive line numbers keep working after the original directory disappears.
 - **Output formats.** Use `--json` for structured results and exact source text, including CRLF.
 - **Local capture** reads dirty tracked files and eligible untracked files. Git worktrees respect the repository's ignore rules, and plain directories use built-in exclusions.

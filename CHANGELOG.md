@@ -2,6 +2,11 @@
 
 All notable changes to CodeLens are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.3] - 2026-12-12
+
+### Added
+- **Short session names.** Every command that takes a session ID also accepts `last` (the most recently created session) or a unique prefix of at least 6 characters, like git's short hashes: `codelens analyze last --all`, `codelens ask c37dce8e "..."`. A too-short or ambiguous prefix is a usage error (exit 2), and an unknown one is exit 3. Full IDs work as before.
+
 ## [0.3.2] - 2026-12-10
 
 ### Added
@@ -60,6 +65,7 @@ The first release on PyPI, as `codelens-terminal`: `pipx install codelens-termin
 
 Unreleased on PyPI. Local snapshots, offline search, eight analysis sections, chat and export, installed from a checkout.
 
+[0.3.3]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.3.3
 [0.3.2]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.3.2
 [0.3.1]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.3.1
 [0.3.0]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.3.0
