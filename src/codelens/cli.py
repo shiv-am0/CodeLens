@@ -21,6 +21,22 @@ Json = Annotated[bool, typer.Option("--json", help="Write one JSON result.")]
 Offline = Annotated[bool, typer.Option("--offline", help="Block network operations.")]
 Limit = Annotated[int, typer.Option(min=1, max=100)]
 Offset = Annotated[int, typer.Option(min=0)]
+
+
+def resolve_session(value: str) -> str:
+    # Typer calls this for every SESSION argument before the command runs. It reads only the
+    # local store, so it never needs the network; errors reach main()'s exit-code mapping.
+    return Browser().resolve(value)
+
+
+SessionId = Annotated[
+    str,
+    typer.Argument(
+        callback=resolve_session,
+        help="A session ID, a unique prefix of at least 6 characters, or `last` for the newest session.",
+        show_default=False,
+    ),
+]
 Render = Annotated[bool, typer.Option("--render", help="Format the Markdown for reading in the terminal.")]
 # The PyPI distribution name. The command and the import name are both `codelens`.
 DISTRIBUTION = "codelens-terminal"
@@ -83,7 +99,7 @@ def open_repository(
 
 
 @app.command()
-def refresh(session_id: str, offline: Offline = False, json_output: Json = False) -> None:
+def refresh(session_id: SessionId, offline: Offline = False, json_output: Json = False) -> None:
     """Capture the source again. Changed content starts a linked session."""
     display(Browser(offline).refresh(session_id), json_output)
 
@@ -97,7 +113,7 @@ def list_sessions(
 
 
 @history.command()
-def resume(session_id: str, offline: Offline = False, json_output: Json = False) -> None:
+def resume(session_id: SessionId, offline: Offline = False, json_output: Json = False) -> None:
     """Reopen a session and report its saved identity."""
     data = Browser(offline).resume(session_id)
     if json_output:
@@ -114,7 +130,7 @@ def resume(session_id: str, offline: Offline = False, json_output: Json = False)
 
 @app.command()
 def files(
-    session_id: str,
+    session_id: SessionId,
     limit: Limit = 50,
     offset: Offset = 0,
     offline: Offline = False,
@@ -126,7 +142,7 @@ def files(
 
 @app.command()
 def source(
-    session_id: str,
+    session_id: SessionId,
     path: str,
     start: int = 1,
     end: int | None = None,
@@ -139,7 +155,7 @@ def source(
 
 @app.command()
 def search(
-    session_id: str, query: str, limit: Limit = 10, offline: Offline = False, json_output: Json = False
+    session_id: SessionId, query: str, limit: Limit = 10, offline: Offline = False, json_output: Json = False
 ) -> None:
     """Find matching chunks in the session's snapshot."""
     display(Browser(offline).search(session_id, query, limit), json_output)
@@ -175,7 +191,7 @@ def setup(
 
 @app.command()
 def analyze(
-    session_id: str,
+    session_id: SessionId,
     section: str | None = None,
     all_sections: Annotated[bool, typer.Option("--all")] = False,
     regenerate: bool = False,
@@ -222,7 +238,7 @@ def analyze(
 
 @app.command()
 def ask(
-    session_id: str,
+    session_id: SessionId,
     question: str,
     request_id: str | None = None,
     offline: Offline = False,
@@ -253,7 +269,7 @@ def ask(
 
 @app.command("history")
 def conversation(
-    session_id: str, offline: Offline = False, json_output: Json = False, render: Render = False
+    session_id: SessionId, offline: Offline = False, json_output: Json = False, render: Render = False
 ) -> None:
     """Read the saved dialogue, including partial answers, in conversation order."""
     if render and json_output:
@@ -298,7 +314,7 @@ def write_text(body: str) -> None:
 
 @app.command()
 def show(
-    session_id: str,
+    session_id: SessionId,
     section: str,
     version: int | None = None,
     offline: Offline = False,
@@ -330,7 +346,7 @@ def show(
 
 @app.command("export")
 def export_session(
-    session_id: str, format: str = "markdown", output: Path | None = None, offline: Offline = False
+    session_id: SessionId, format: str = "markdown", output: Path | None = None, offline: Offline = False
 ) -> None:
     """Export saved text and source evidence. --output must name a new file."""
     from .records import render
