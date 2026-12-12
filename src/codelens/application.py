@@ -56,6 +56,10 @@ class Browser:
                 db.execute("BEGIN")
                 return operation(db, sid, *args)
 
+    def resolve(self, value: str) -> str:
+        """The full session ID for a full ID, `last` or a unique prefix."""
+        return self._read(persistence.resolve_session, value)
+
     def sessions(self, limit: int = 50, offset: int = 0) -> list[Record]:
         return self._read(persistence.sessions, limit, offset)
 

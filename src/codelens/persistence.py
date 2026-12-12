@@ -176,6 +176,36 @@ def session(db: sqlite3.Connection, sid: str) -> Record:
     return dict(row)
 
 
+MIN_PREFIX = 6  # Short enough to type; long enough that a clash between random IDs is rare.
+
+
+def resolve_session(db: sqlite3.Connection, value: str) -> str:
+    """Return the session ID that `value` names, so users need not paste 32-character IDs.
+
+    Accepts a full ID, `last` (the most recently created session, as `sessions` orders
+    them) or a unique prefix of at least MIN_PREFIX characters. Raises Missing when
+    nothing matches and ValueError for a prefix that is too short or ambiguous.
+    """
+    if value == "last":
+        row = db.execute("SELECT id FROM session ORDER BY created_at DESC, rowid DESC LIMIT 1").fetchone()
+        if row is None:
+            raise Missing("No saved sessions yet. Capture one with codelens open.")
+        return str(row[0])
+    if db.execute("SELECT 1 FROM session WHERE id=?", (value,)).fetchone():
+        return value
+    if len(value) < MIN_PREFIX:
+        raise ValueError(f"Session prefixes need at least {MIN_PREFIX} characters.")
+    # substr() rather than LIKE, so % and _ in the input are not wildcards.
+    matches = db.execute(
+        "SELECT id FROM session WHERE substr(id, 1, ?) = ? LIMIT 2", (len(value), value)
+    ).fetchall()
+    if not matches:
+        raise Missing("Session not found.")
+    if len(matches) > 1:
+        raise ValueError(f"Session prefix {value!r} matches more than one session. Give more characters.")
+    return str(matches[0][0])
+
+
 def sessions(db: sqlite3.Connection, limit: int, offset: int) -> list[Record]:
     return [
         dict(row)

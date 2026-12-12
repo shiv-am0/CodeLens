@@ -1,6 +1,6 @@
 {
   "baseline_commit": "f525097",
-  "branch": "fix/0.3.2",
+  "branch": "fix/0.3.3",
   "initial_worktree": "clean",
   "current_authorized_phase": null,
   "next_phase": 4,
@@ -231,6 +231,21 @@
       "phase": "0.3.2",
       "command": "read-only diagnosis of the user's gpt-4o-mini run (/tmp/tmp.atsBQpuWHI)",
       "result": "readme failed 5 of 5 with zero citation labels; database failed once without citations, then passed; the diagram's blank boxes came from Mermaid CLI's HTML labels opened in Pinta, not from CodeLens"
+    },
+    {
+      "phase": "0.3.3",
+      "command": "python -m pytest -q ; ruff ; mypy ; loopback_smoke.py",
+      "result": "249 passed (2 new); lint, format and mypy clean; smoke exit 0"
+    },
+    {
+      "phase": "0.3.3",
+      "command": "manual CLI run in an isolated CODELENS_HOME",
+      "result": "files last with no sessions: exit 3 with a hint; sessions resume last: newest session; 8-character prefix: resolves; 3-character prefix: exit 2; unknown prefix and %%%%%%: exit 3"
+    },
+    {
+      "phase": "0.3.3",
+      "command": "mutation check: old cli.py with the new tests",
+      "result": "CLI test fails (no resolver); the direct resolver test passes, as expected"
     }
   ],
   "verification_limits": [
@@ -262,6 +277,7 @@
     "phase_2_status": "released: codelens-terminal 0.3.0 on PyPI and GitHub Release v0.3.0 (release workflow succeeded); merged in PR #7",
     "phase_3_status": "complete: website live at https://code-lens-chi.vercel.app (PR #8); demo videos re-recorded with 0.3.1 and added on branch site/demo-videos",
     "chat_fix_status": "released as 0.3.1 (PR #10; PR #9 had merged into site/landing instead of main)",
-    "fix_0_3_2_status": "implemented on branch fix/0.3.2 (worktree), committed locally, not pushed; release needs a merged PR, tag v0.3.2 and approval"
+    "fix_0_3_2_status": "released: codelens-terminal 0.3.2 on PyPI and GitHub Release v0.3.2; merged in PR #12",
+    "fix_0_3_3_status": "implemented on branch fix/0.3.3 (worktree); release needs a merged PR, tag v0.3.3 and approval"
   }
 }
