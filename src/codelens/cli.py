@@ -17,6 +17,12 @@ app = typer.Typer(
 )
 history = typer.Typer(no_args_is_help=True, help="Browse independent saved sessions.")
 app.add_typer(history, name="sessions")
+mcp_app = typer.Typer(no_args_is_help=True, help="Serve CodeLens to AI assistants over MCP.")
+app.add_typer(mcp_app, name="mcp")
+MCP_INSTALL = (
+    "The MCP server needs the optional extra: pipx install 'codelens-terminal[mcp]' "
+    "(or add it to an existing install: pipx inject codelens-terminal 'mcp>=2.3,<3')."
+)
 Json = Annotated[bool, typer.Option("--json", help="Write one JSON result.")]
 Offline = Annotated[bool, typer.Option("--offline", help="Block network operations.")]
 Limit = Annotated[int, typer.Option(min=1, max=100)]
@@ -371,6 +377,27 @@ def export_session(
             os.link(name, output)
         finally:
             name.unlink(missing_ok=True)
+
+
+@mcp_app.command("serve")
+def mcp_serve(
+    allow: Annotated[
+        list[Path] | None,
+        typer.Option("--allow", help="Another folder the assistant may capture. Repeat for more."),
+    ] = None,
+    offline: Offline = False,
+) -> None:
+    """Run the MCP server on stdin/stdout for an AI assistant to launch.
+
+    Local capture is limited to the folder the server starts in and any --allow folders.
+    """
+    try:
+        from .mcp_server import serve
+    except ModuleNotFoundError as exc:
+        if (exc.name or "").partition(".")[0] in {"mcp", "pydantic"}:
+            raise ValueError(MCP_INSTALL) from None
+        raise
+    serve([Path.cwd(), *(allow or [])], offline)
 
 
 def main() -> None:
