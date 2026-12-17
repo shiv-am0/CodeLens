@@ -266,6 +266,11 @@
       "phase": "R4",
       "command": "frontend: npm ci && npm run lint && npm run build (clean copy) ; screenshots at 1440 px and 360 px",
       "result": "Lint clean; 150 kB first-load JS; MCP section shows setup steps and tools; no overflow at 360 px. The checkout's own node_modules is a pnpm install, under which eslint-config-next fails; CI uses npm."
+    },
+    {
+      "phase": "R4",
+      "command": "manual live check: claude mcp add codelens-dev (local scope, branch build, temporary CODELENS_HOME) ; claude -p using only mcp__codelens-dev__* tools ; codelens show last api --offline --json ; claude mcp remove codelens-dev",
+      "result": "Claude Code 2.1.346 reported the server Connected. The headless session ran open_repository, search_code, get_context(api), save_artifact twice (created true, then the same receipt with created false) and read_artifact (origin mcp, host claude-code). The CLI showed the saved answer with origin mcp and prompt_version host; the registration was removed afterwards. Uses the Claude plan, not an OpenAI key."
     }
   ],
   "verification_limits": [
@@ -299,6 +304,6 @@
     "chat_fix_status": "released as 0.3.1 (PR #10; PR #9 had merged into site/landing instead of main)",
     "fix_0_3_2_status": "released: codelens-terminal 0.3.2 on PyPI and GitHub Release v0.3.2; merged in PR #12",
     "fix_0_3_3_status": "implemented on branch fix/0.3.3 (worktree); release needs a merged PR, tag v0.3.3 and approval",
-    "phase_4_status": "implemented on branch feat/mcp-server (version 0.4.0); live Claude Code check pending the user's approval"
+    "phase_4_status": "implemented on branch feat/mcp-server (version 0.4.0); live Claude Code check passed 2026-12-17"
   }
 }
