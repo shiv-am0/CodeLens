@@ -126,3 +126,19 @@ Found while testing the published 0.3.0 with gpt-4o-mini. The README section fai
   - **No migration:** schema v2 already had `origin`, `settings` and a unique `(session_id, request_id)`, which also makes saves idempotent.
 - **Capture scope against prompt injection.** An assistant can be steered by text inside files, so `open_repository` may capture local folders only under the server's start folder or `--allow` roots. Paths are resolved, so a symlink cannot escape. A test covers a symlink pointing outside. The CLI passes no roots and is unchanged. GitHub capture follows the usual network and offline policy.
 - **Verified with the real SDK.** In-memory client tests cover the tool list and hints, the round trip, caps, error mapping and generic errors. One stdio test launches `codelens mcp serve` as a subprocess, saves while a CLI process writes to the same store, repeats the save idempotently, and reads the answer back with `codelens show` in another process. `check_dist.py` checks both a core install (the friendly exit 2) and `[mcp]` installs of the built wheel and sdist (nine tools listed over stdio).
+
+## Release roadmap phase 5, part A: the terminal UI for browsing (2026-12-18)
+
+- **Delivery in two pull requests, one release.** Part A (`feat/tui-browse`) covers browsing: the session picker with capture, the file tree, paged source, search, and the saved sections. Part B (`feat/tui-generate`) adds generation, chat, cancel, export and the command palette. 0.5.0 is tagged after part B. Alternative considered: one large pull request, rejected because it is harder to review.
+- **Textual is an optional extra.** `textual>=8.2,<9` (MIT) is in `[tui]`, pinned at `==8.2.8` in `dev`. It adds markdown-it-py, mdit-py-plugins, linkify-it-py, uc-micro-py and pygments; rich and platformdirs were already dependencies. `codelens.tui` is imported only inside `codelens tui`, and without the extra the command exits 2 with install instructions. Risk accepted: Textual's last release was 2026-06-30 and code activity has slowed since 2026-07. The `<9` cap, CI on three Pythons and the module's isolation (one adapter file) limit the cost of replacing it.
+- **One adapter over the shared services.** `tui.py` reads only through `application.Browser`, like the CLI and the MCP server. Browsing never imports `providers`, `settings` or `generation`; the tests enforce this with an import guard and blocked sockets.
+- **Untrusted text stays inert.** Textual interprets markup in plain strings and opens links in `Markdown` by default. So every repository- or model-derived string goes through `Static(markup=False)`, rich `Text`/`Syntax`, or `notify(markup=False)`; `Markdown(open_links=False)`; and control characters are escaped with `printable`, which moved from `cli.py` to `domain.py` so both adapters share it. A mutation check (markup back on) makes the literal-`[bold]` test fail.
+- **Textual 8.2.8 facts verified by a spike, not from memory:**
+  - `App.run_test()` and Pilot work under the anyio pytest plugin the MCP tests already use, so no new test dependency is needed;
+  - a worker that raises closes the whole app unless it is declared `exit_on_error=False`, so capture runs in a thread worker that catches expected errors and reports them;
+  - `call_from_thread`, palette `Provider`s, `DataTable`, `Tree`, `TabbedContent` and `Markdown` behave as needed;
+  - the package ships `py.typed`, and strict mypy passes.
+- **Layout lessons from the real-terminal smoke run** (tmux and vhs screenshots), both now covered or fixed:
+  - `TabbedContent` defaults to full width, which pushed the right-hand pane past the screen beside the tree; it is set to `1fr`, and a test asserts the tabs fit;
+  - a search jump must move focus into the source view, because `TabbedContent` re-activates the tab that holds the focused widget;
+  - source lines scroll sideways instead of being cut off.

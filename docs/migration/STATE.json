@@ -1,10 +1,10 @@
 {
   "baseline_commit": "f525097",
-  "branch": "feat/mcp-server",
+  "branch": "feat/tui-browse",
   "initial_worktree": "clean",
-  "current_authorized_phase": 4,
-  "next_phase": 5,
-  "authorization_required": "Implement Phase 5",
+  "current_authorized_phase": 5,
+  "next_phase": 6,
+  "authorization_required": "Implement Phase 6",
   "blockers": [],
   "checks": [
     {
@@ -271,6 +271,26 @@
       "phase": "R4",
       "command": "manual live check: claude mcp add codelens-dev (local scope, branch build, temporary CODELENS_HOME) ; claude -p using only mcp__codelens-dev__* tools ; codelens show last api --offline --json ; claude mcp remove codelens-dev",
       "result": "Claude Code 2.1.346 reported the server Connected. The headless session ran open_repository, search_code, get_context(api), save_artifact twice (created true, then the same receipt with created false) and read_artifact (origin mcp, host claude-code). The CLI showed the saved answer with origin mcp and prompt_version host; the registration was removed afterwards. Uses the Claude plan, not an OpenAI key."
+    },
+    {
+      "phase": "R5",
+      "command": "spike: textual==8.2.8 in a scratch venv; Pilot under the anyio pytest plugin; mypy --strict",
+      "result": "run_test/Pilot, thread workers, call_from_thread, palette Provider, DataTable, Tree, TabbedContent, Markdown and Static(markup=False) verified; a raising worker exits the app unless exit_on_error=False; strict mypy clean."
+    },
+    {
+      "phase": "R5",
+      "command": "python -m pytest -q ; ruff check . && ruff format --check . ; mypy ; timeout 25 python tests/generation/loopback_smoke.py",
+      "result": "290 passed (14 new in tests/tui); ruff clean; mypy: no issues in 14 source files; smoke exit 0. Mutation: Static(markup=True) for the banner makes the literal-[bold] test fail."
+    },
+    {
+      "phase": "R5",
+      "command": "git archive HEAD | build ; twine check --strict dist/* ; python tests/package/check_dist.py dist",
+      "result": "Wheel and sdist pass; core install refuses `mcp serve` and `tui` with exit 2 naming the extra; [mcp] lists 9 tools over stdio; [tui] opens a session headlessly and quits. Core Requires-Dist still typer, platformdirs, rich."
+    },
+    {
+      "phase": "R5",
+      "command": "manual: codelens tui in tmux (send-keys/capture-pane) and vhs screenshots, temporary CODELENS_HOME",
+      "result": "Picker, tree, source paging, search jump with highlighted lines, sections with an MCP-saved answer, offline badge and q all work. Fixed during the run: tabs overflowing the screen, banner not wrapping, long lines cut off."
     }
   ],
   "verification_limits": [
@@ -295,7 +315,8 @@
     "completed_phases": [
       1,
       2,
-      3
+      3,
+      4
     ],
     "phase_1_status": "merged (PR #6)",
     "hosted_final_tag": "pushed; points at 875c04a",
@@ -304,6 +325,7 @@
     "chat_fix_status": "released as 0.3.1 (PR #10; PR #9 had merged into site/landing instead of main)",
     "fix_0_3_2_status": "released: codelens-terminal 0.3.2 on PyPI and GitHub Release v0.3.2; merged in PR #12",
     "fix_0_3_3_status": "implemented on branch fix/0.3.3 (worktree); release needs a merged PR, tag v0.3.3 and approval",
-    "phase_4_status": "implemented on branch feat/mcp-server (version 0.4.0); live Claude Code check passed 2026-12-17"
+    "phase_4_status": "released: codelens-terminal 0.4.0 on PyPI and GitHub Release v0.4.0; merged in PR #14",
+    "phase_5_status": "part A (browsing) implemented on branch feat/tui-browse; part B (generation, chat, cancel, export, palette) next on feat/tui-generate; 0.5.0 after part B"
   }
 }

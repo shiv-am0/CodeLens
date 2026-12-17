@@ -2,6 +2,17 @@
 
 All notable changes to CodeLens are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **A terminal UI: `codelens tui`.** A full-screen, keyboard-driven view of your saved sessions.
+  - Install it with the new optional extra: `pipx install 'codelens-terminal[tui]'`. The core install is unchanged.
+  - A session picker that can also capture a folder or GitHub URL; `codelens tui SESSION` opens one directly.
+  - A file tree of the snapshot, with excluded files marked; source pages of 200 lines with syntax highlighting.
+  - Search with `/`; Enter opens the file at the match, with the matching lines highlighted.
+  - The eight saved sections with status marks, including failed and partial attempts and answers saved over MCP.
+- Repository and model text is shown literally: no markup, escaped control characters, links not opened.
+
 ## [0.4.0] - 2026-12-17
 
 ### Added
