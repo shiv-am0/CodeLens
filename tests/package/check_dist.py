@@ -31,6 +31,35 @@ print(json.dumps({"name": d["Name"], "version": d["Version"], "license": d["Lice
 """
 
 
+# Runs inside the fresh venv after the [mcp] extra is installed: launch the installed
+# `codelens mcp serve` over stdio with the official client and print its tool names.
+MCP_PROBE = """
+import json, sys
+import anyio
+from mcp import Client
+from mcp.client.stdio import StdioServerParameters
+
+async def main():
+    params = StdioServerParameters(command=sys.argv[1], args=["mcp", "serve"], cwd=sys.argv[2],
+                                   env={"CODELENS_HOME": sys.argv[3], "CODELENS_OFFLINE": "1"})
+    async with Client(params) as client:
+        print(json.dumps(sorted(tool.name for tool in (await client.list_tools()).tools)))
+
+anyio.run(main)
+"""
+MCP_TOOLS = [
+    "get_context",
+    "list_files",
+    "list_sessions",
+    "open_repository",
+    "read_artifact",
+    "read_source",
+    "refresh_repository",
+    "save_artifact",
+    "search_code",
+]
+
+
 def run(command: list[str], env: dict[str, str] | None = None) -> str:
     result = subprocess.run(command, capture_output=True, text=True, env=env, timeout=600, check=False)
     if result.returncode:
@@ -64,7 +93,24 @@ def check(artifact: Path, expected_version: str) -> None:
         sid = json.loads(run([str(codelens), "open", str(repo), "--json"], env))["session_id"]
         hits = json.loads(run([str(codelens), "search", sid, "socket timeout", "--json"], env))
         assert hits and hits[0]["path"] == "app.py", hits
-        print(f"ok  {artifact.name}: metadata, --version, doctor, open, search")
+
+        # The core install has no MCP SDK: `mcp serve` must explain how to add it.
+        missing = subprocess.run(
+            [str(codelens), "mcp", "serve"],
+            env=env,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=60,
+            check=False,
+        )
+        assert missing.returncode == 2 and "codelens-terminal[mcp]" in missing.stderr, missing.stderr
+        run([str(python), "-m", "pip", "install", "--quiet", f"{artifact}[mcp]"])
+        tools = json.loads(run([str(python), "-c", MCP_PROBE, str(codelens), str(repo), str(tmp / "home")]))
+        assert tools == MCP_TOOLS, tools
+        print(
+            f"ok  {artifact.name}: metadata, --version, doctor, open, search, mcp extra (9 tools over stdio)"
+        )
 
 
 def main() -> None:
