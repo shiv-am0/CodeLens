@@ -10,6 +10,7 @@ CodeLens is a command-line tool that captures a repository into a local snapshot
 - **Grounded answers.** Eight analysis sections and a chat, each citing `path:Lstart-Lend` evidence. Uncited answers are rejected.
 - **Many languages.** Evidence selection recognises routes, entry points and models in Python, JavaScript/TypeScript, Java, Go and Rust.
 - **Your choice of model.** OpenAI (cloud) or Ollama (fully local).
+- **Works with your AI assistant.** An MCP server lets Claude Code, Codex and other MCP clients search snapshots, read exact lines and save cited answers.
 
 ## Requirements
 
@@ -132,11 +133,51 @@ Markdown and JSON exports include saved versions, chat and the source excerpts u
 
 To see the diagram drawn, open the `.mmd` file (or the Markdown export) in a Mermaid-aware viewer, such as VS Code's Markdown preview with Mermaid support or https://mermaid.live. SVGs rendered by Mermaid CLI keep their labels as HTML, which browsers display but many image viewers and editors leave blank; open them in a browser, or render a PNG instead.
 
+## Use with AI assistants (MCP)
+
+`codelens mcp serve` runs an [MCP](https://modelcontextprotocol.io) server, so AI coding assistants can use CodeLens directly. The assistant writes answers with **its own model**. CodeLens supplies:
+- exact snapshots, search and line-accurate reads;
+- its evidence selection;
+- a place to save cited answers.
+
+No OpenAI key is needed for this.
+
+Install CodeLens with the MCP extra:
+
+```bash
+pipx install 'codelens-terminal[mcp]'
+# or add it to an existing install:
+pipx inject codelens-terminal 'mcp>=2.3,<3'
+```
+
+Register it with your assistant, from your project folder:
+
+```bash
+claude mcp add codelens -- codelens mcp serve          # Claude Code (add -s user for every project)
+codex mcp add codelens -- codelens mcp serve           # Codex
+```
+
+Other MCP clients launch the command `codelens` with the arguments `mcp serve` over stdio.
+
+| Tool | What the assistant can do |
+|---|---|
+| `open_repository`, `refresh_repository` | Capture a local folder or public GitHub repository into a snapshot session |
+| `list_sessions`, `list_files` | Find sessions and the files a snapshot holds |
+| `search_code`, `read_source` | Full-text search and exact, line-numbered reads (up to 200 lines per call) |
+| `get_context` | CodeLens's selected evidence for a section or a question, labelled E1, E2, ... |
+| `read_artifact` | Read a saved answer, whether from `codelens analyze` or from an assistant |
+| `save_artifact` | Save a cited section answer; you can read it later with `codelens show` |
+
+**Rules the server enforces:**
+- **Capture scope.** Local capture is limited to the folder the server starts in. Allow more with `codelens mcp serve --allow PATH`. Public GitHub repositories are allowed unless the server runs `--offline`.
+- **Checked citations.** Saved answers must cite evidence with `[E1]`-style labels. Every cited range is checked against the snapshot, and CodeLens stores its own copy of those lines, not the assistant's.
+- **Idempotent saves.** Repeating a save with the same `request_id` returns the same receipt.
+
 ## Data, privacy and offline mode
 
 - **Where data lives.** Settings, snapshots and answers are stored per user in the platform's standard data, config and cache directories. `codelens doctor` shows them. Set `CODELENS_HOME` before the first command to keep everything under one directory instead.
 - **Credentials.** The OpenAI key is read from `OPENAI_API_KEY` only at generation time. It is never saved in settings or the database.
-- **What leaves your machine.** Cloud generation sends the selected source passages and recent conversation to the provider, which may retain data under its own policies.
+- **What leaves your machine.** Cloud generation sends the selected source passages and recent conversation to the provider, which may retain data under its own policies. With MCP, the source text your assistant reads goes to **its** model provider, under that provider's policies.
 - **Offline mode.** `--offline` or `CODELENS_OFFLINE=1` blocks remote capture and all inference, including local Ollama. Saved reads, `show`, `history` and `export` always work offline.
 - **Upgrades.** The first use of an older database creates a verified backup next to it before migrating.
 
@@ -148,7 +189,7 @@ python -m venv .venv && . .venv/bin/activate
 python -m pip install -e '.[dev]'
 ruff check && ruff format --check   # lint and formatting
 mypy                                # strict type check of src/codelens
-python -m pytest -q                 # tests/unit, tests/local, tests/generation
+python -m pytest -q                 # tests/unit, tests/local, tests/generation, tests/mcp
 ```
 
 The integration tests run the installed `codelens` executable in fresh processes, so install the package first. CI runs the same checks on Python 3.12, 3.13 and 3.14, and builds the wheel and sdist and installs each outside the checkout (`tests/package/check_dist.py`). Releases are published by `.github/workflows/release.yml`; see `docs/releasing.md`.
@@ -163,7 +204,7 @@ Schema changes go in a new step appended to `MIGRATIONS` in `src/codelens/persis
 ## Project status
 
 - **Hosted demo retired.** CodeLens began as a hosted web app (FastAPI and Next.js). That app has been retired in favour of this CLI; its last version is preserved at the git tag [`hosted-final`](https://github.com/shiv-am0/CodeLens/tree/hosted-final).
-- **Next:** a project website, and an MCP server so AI coding assistants can use CodeLens directly.
+- **Next:** a terminal UI (`codelens tui`), and more model providers.
 
 ## License
 

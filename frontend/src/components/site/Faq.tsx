@@ -23,6 +23,10 @@ const QUESTIONS = [
     a: "Python 3.12, 3.13 and 3.14 on Linux, tested in CI. macOS should work but is not tested yet. Windows is not supported yet.",
   },
   {
+    q: "Can my AI assistant use CodeLens?",
+    a: "Yes. Install it with the MCP extra (pipx install 'codelens-terminal[mcp]') and register it with your assistant, for example claude mcp add codelens -- codelens mcp serve. The assistant can then search and read your snapshots, get CodeLens's evidence for a question, and save cited answers, using its own model.",
+  },
+  {
     q: "How is this different from pasting code into a chatbot?",
     a: "CodeLens keeps an exact snapshot, picks the most relevant passages itself, and makes the model cite the files and lines it used, so you can check every claim. Answers are saved, versioned and exportable.",
   },

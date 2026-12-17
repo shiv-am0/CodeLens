@@ -1,10 +1,10 @@
 {
   "baseline_commit": "f525097",
-  "branch": "fix/0.3.3",
+  "branch": "feat/mcp-server",
   "initial_worktree": "clean",
-  "current_authorized_phase": null,
-  "next_phase": 4,
-  "authorization_required": "Implement Phase 4",
+  "current_authorized_phase": 4,
+  "next_phase": 5,
+  "authorization_required": "Implement Phase 5",
   "blockers": [],
   "checks": [
     {
@@ -246,6 +246,31 @@
       "phase": "0.3.3",
       "command": "mutation check: old cli.py with the new tests",
       "result": "CLI test fails (no resolver); the direct resolver test passes, as expected"
+    },
+    {
+      "phase": "R4",
+      "command": "spike: mcp==2.3.0 in a scratch venv; in-memory and stdio Client against a sample server; mypy --strict",
+      "result": "MCPServer/run()/ToolError/ToolAnnotations/Client APIs confirmed; identical behaviour in memory and over stdio; generic errors hide details; strict mypy passes."
+    },
+    {
+      "phase": "R4",
+      "command": "python -m pytest -q ; ruff ; mypy ; loopback_smoke.py",
+      "result": "276 passed (8 in tests/mcp, 18 host-artifact unit tests, 1 cache test); clean; mypy no issues in 13 files; smoke exit 0. Suite took 185 s under a load average of about 21 from other processes."
+    },
+    {
+      "phase": "R4",
+      "command": "python -m build ; twine check --strict ; tests/package/check_dist.py (Python 3.13)",
+      "result": "Wheel and sdist pass; the core install exits 2 for mcp serve with install instructions; the [mcp] install lists the nine tools over stdio; the core metadata still declares only typer, platformdirs and rich."
+    },
+    {
+      "phase": "R4",
+      "command": "frontend: npm ci && npm run lint && npm run build (clean copy) ; screenshots at 1440 px and 360 px",
+      "result": "Lint clean; 150 kB first-load JS; MCP section shows setup steps and tools; no overflow at 360 px. The checkout's own node_modules is a pnpm install, under which eslint-config-next fails; CI uses npm."
+    },
+    {
+      "phase": "R4",
+      "command": "manual live check: claude mcp add codelens-dev (local scope, branch build, temporary CODELENS_HOME) ; claude -p using only mcp__codelens-dev__* tools ; codelens show last api --offline --json ; claude mcp remove codelens-dev",
+      "result": "Claude Code 2.1.346 reported the server Connected. The headless session ran open_repository, search_code, get_context(api), save_artifact twice (created true, then the same receipt with created false) and read_artifact (origin mcp, host claude-code). The CLI showed the saved answer with origin mcp and prompt_version host; the registration was removed afterwards. Uses the Claude plan, not an OpenAI key."
     }
   ],
   "verification_limits": [
@@ -278,6 +303,7 @@
     "phase_3_status": "complete: website live at https://code-lens-chi.vercel.app (PR #8); demo videos re-recorded with 0.3.1 and added on branch site/demo-videos",
     "chat_fix_status": "released as 0.3.1 (PR #10; PR #9 had merged into site/landing instead of main)",
     "fix_0_3_2_status": "released: codelens-terminal 0.3.2 on PyPI and GitHub Release v0.3.2; merged in PR #12",
-    "fix_0_3_3_status": "implemented on branch fix/0.3.3 (worktree); release needs a merged PR, tag v0.3.3 and approval"
+    "fix_0_3_3_status": "implemented on branch fix/0.3.3 (worktree); release needs a merged PR, tag v0.3.3 and approval",
+    "phase_4_status": "implemented on branch feat/mcp-server (version 0.4.0); live Claude Code check passed 2026-12-17"
   }
 }

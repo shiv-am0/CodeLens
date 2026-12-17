@@ -89,3 +89,19 @@ def test_fingerprint_covers_the_selection_modules() -> None:
 
     source = Path(context.__file__).read_bytes() + Path(retrieval.__file__).read_bytes()
     assert hashlib.sha256(source).hexdigest() == context.SELECTION_FINGERPRINT
+
+
+def test_an_assistants_saved_answer_is_never_a_cache_hit(setup: tuple[Analysis, str, list[str]]) -> None:
+    """Host-saved rows use their own cache key, so analyze still generates its own answer."""
+    analysis, sid, selections = setup
+    browser = analysis.browser
+    snapshot = browser.evidence(sid, section="api")["snapshot_id"]
+    evidence = [{"label": "E1", "path": "routes.py", "start": 1, "end": 2}]
+    saved = browser.save_artifact(
+        sid, snapshot, "api", "Routes live here [E1].", evidence, "host-1", "claude-code"
+    )
+    assert browser.artifact(sid, "api")["id"] == saved["id"]
+    selections.clear()
+    generated = analysis.run(sid, "api")
+    assert not generated["cached"] and generated["origin"] != "mcp" and selections == ["api"]
+    assert browser.artifact(sid, "api")["id"] == generated["id"]  # The newest answer is shown.

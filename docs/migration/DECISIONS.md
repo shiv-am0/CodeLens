@@ -103,3 +103,26 @@ Found while testing the published 0.3.0 with gpt-4o-mini. The README section fai
 ## 0.3.3: short session names (2026-12-12)
 
 - **`last` and unique prefixes stand in for session IDs.** Every command needed the 32-character ID printed by `open`, so the README and user guides relied on copy-paste or a `python -c` snippet. A Typer argument callback now resolves `last` (the newest session, in the order `sessions list` uses) or a unique prefix of at least 6 characters through `persistence.resolve_session`. Six characters of a random hex ID make an accidental clash between a user's sessions very unlikely and are short enough to type. Ambiguous or too-short prefixes are usage errors (exit 2) that ask for more characters; an unknown prefix is `Missing` (exit 3). Prefixes are compared with `substr()` rather than `LIKE`, so `%` and `_` are not wildcards. Resolution happens only at the CLI boundary: stored IDs, `--json` output and the application API keep full IDs, so a future MCP server is unaffected. Alternative considered: a "current session" saved in settings, rejected because it is hidden state that changes what a command does depending on earlier commands.
+
+## Release roadmap phase 4: the MCP server (2026-12-17)
+
+- **Host-owned generation, as decided in phase 0.**
+  - `codelens mcp serve` gives AI assistants CodeLens's retrieval (snapshots, search, exact reads, `get_context` evidence selection) and memory (`read_artifact`, `save_artifact`). It never calls a model provider, so it needs no API key.
+  - The logic lives in `application.Browser` (`evidence`, `save_artifact`, and `open`'s `allowed_roots`). `mcp_server.py` is a thin adapter: argument schemas, session resolution, caps and error mapping.
+  - Alternatives considered:
+    - exposing `analyze`/`ask` as tools that call OpenAI on the user's key, rejected because the host already has a model and that would bill twice;
+    - `record_exchange`, deferred as lower value.
+- **The SDK is an optional extra.** `mcp>=2.3,<3` (official, MIT) is in `[mcp]`, and pinned at `==2.3.0` in `dev`. It brings about 34 packages (pydantic, starlette, uvicorn, httpx2, jsonschema, ...), so the core keeps typer, platformdirs and rich. `codelens.mcp_server` is imported only inside `mcp serve`, and an import-time check confirmed that `doctor` loads no `mcp` module. Without the extra, `mcp serve` exits 2 with install instructions.
+- **SDK 2.x facts verified by a spike against `mcp==2.3.0`, not from memory:**
+  - `from mcp.server import MCPServer` (1.x's `FastMCP` is gone), with `instructions`/`version` in its constructor; `@server.tool(annotations=ToolAnnotations(...))`;
+  - `run()` defaults to stdio;
+  - `ToolError` from `mcp.server.mcpserver.exceptions` reaches the client with its message, while any other exception is reported only as "Error executing tool <name>" and logged to stderr;
+  - pydantic `Field` constraints are validated before the tool runs;
+  - `from mcp import Client` accepts a server object (in-memory) or `StdioServerParameters` (a real subprocess);
+  - the package ships `py.typed`, and strict mypy passes.
+- **Saved answers obey the same invariants as CodeLens's own.**
+  - **Validation:** `save_artifact` requires the session's current `snapshot_id`, checks each cited range against the snapshot, re-reads the exact stored lines, and runs `context.finish` (label validity, the brief insufficient-evidence rule, diagram fences).
+  - **Storage:** the row has `origin='mcp'`, the host and model in `settings`, `prompt_version='host'` and a `host:<uuid>` cache key, so it can never be a cache hit for `analyze`. A test proves `analyze` still generates and that the newest answer is shown.
+  - **No migration:** schema v2 already had `origin`, `settings` and a unique `(session_id, request_id)`, which also makes saves idempotent.
+- **Capture scope against prompt injection.** An assistant can be steered by text inside files, so `open_repository` may capture local folders only under the server's start folder or `--allow` roots. Paths are resolved, so a symlink cannot escape. A test covers a symlink pointing outside. The CLI passes no roots and is unchanged. GitHub capture follows the usual network and offline policy.
+- **Verified with the real SDK.** In-memory client tests cover the tool list and hints, the round trip, caps, error mapping and generic errors. One stdio test launches `codelens mcp serve` as a subprocess, saves while a CLI process writes to the same store, repeats the save idempotently, and reads the answer back with `codelens show` in another process. `check_dist.py` checks both a core install (the friendly exit 2) and `[mcp]` installs of the built wheel and sdist (nine tools listed over stdio).

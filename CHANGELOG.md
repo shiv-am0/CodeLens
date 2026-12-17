@@ -2,6 +2,29 @@
 
 All notable changes to CodeLens are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-17
+
+### Added
+- **An MCP server for AI assistants: `codelens mcp serve`.** Claude Code, Codex and other MCP clients can use CodeLens directly.
+  - Install it with the new optional extra: `pipx install 'codelens-terminal[mcp]'`.
+  - Register it with your assistant, for example `claude mcp add codelens -- codelens mcp serve`.
+  - The assistant writes with its own model, so no OpenAI key is needed.
+- **Nine tools:**
+  - `open_repository` and `refresh_repository` capture and update snapshots;
+  - `list_sessions`, `list_files`, `search_code` and `read_source` find and read code (lines are exact, at most 200 per read);
+  - `get_context` returns CodeLens's selected evidence, labelled E1, E2 …;
+  - `read_artifact` reads a saved answer;
+  - `save_artifact` saves a cited section answer, which you can read later with `codelens show`.
+- **Rules the server enforces:**
+  - Local capture is limited to the folder the server starts in plus `--allow` folders.
+  - Every citation in a saved answer is checked against the snapshot, and CodeLens stores its own copy of those lines.
+  - Repeating a save with the same `request_id` returns the same receipt.
+  - Results are capped at 50 items and 32 KiB per call.
+
+### Notes
+- The core install is unchanged: the MCP SDK (`mcp` 2.x) is only installed with the `[mcp]` extra, and other commands never load it.
+- No database migration: answers saved by an assistant use the existing schema, with `origin` set to `mcp` and the host and model kept as provenance.
+
 ## [0.3.3] - 2026-12-12
 
 ### Added
@@ -65,6 +88,7 @@ The first release on PyPI, as `codelens-terminal`: `pipx install codelens-termin
 
 Unreleased on PyPI. Local snapshots, offline search, eight analysis sections, chat and export, installed from a checkout.
 
+[0.4.0]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.4.0
 [0.3.3]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.3.3
 [0.3.2]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.3.2
 [0.3.1]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.3.1
