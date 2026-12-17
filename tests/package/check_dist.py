@@ -60,6 +60,39 @@ MCP_TOOLS = [
 ]
 
 
+# Runs inside the fresh venv after the [tui] extra is installed: drive the installed TUI
+# headlessly with Textual's test pilot, open the given session and quit with `q`.
+TUI_PROBE = """
+import asyncio, sys
+from codelens.application import Browser
+from codelens.tui import CodeLensApp, SessionView
+
+async def main():
+    app = CodeLensApp(Browser(offline=True), sys.argv[1])
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        assert isinstance(app.screen, SessionView), app.screen
+        await pilot.press("q")
+    print("tui ok")
+
+asyncio.run(main())
+"""
+
+
+def refuses_without_extra(codelens: Path, command: list[str], extra: str, env: dict[str, str]) -> None:
+    """A core install must explain how to add an optional extra: exit 2 naming `[extra]`."""
+    result = subprocess.run(
+        [str(codelens), *command],
+        env=env,
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 2 and f"codelens-terminal[{extra}]" in result.stderr, result.stderr
+
+
 def run(command: list[str], env: dict[str, str] | None = None) -> str:
     result = subprocess.run(command, capture_output=True, text=True, env=env, timeout=600, check=False)
     if result.returncode:
@@ -94,22 +127,17 @@ def check(artifact: Path, expected_version: str) -> None:
         hits = json.loads(run([str(codelens), "search", sid, "socket timeout", "--json"], env))
         assert hits and hits[0]["path"] == "app.py", hits
 
-        # The core install has no MCP SDK: `mcp serve` must explain how to add it.
-        missing = subprocess.run(
-            [str(codelens), "mcp", "serve"],
-            env=env,
-            capture_output=True,
-            text=True,
-            stdin=subprocess.DEVNULL,
-            timeout=60,
-            check=False,
-        )
-        assert missing.returncode == 2 and "codelens-terminal[mcp]" in missing.stderr, missing.stderr
+        # The core install has neither optional extra: each command must explain how to add it.
+        refuses_without_extra(codelens, ["mcp", "serve"], "mcp", env)
+        refuses_without_extra(codelens, ["tui", sid], "tui", env)
         run([str(python), "-m", "pip", "install", "--quiet", f"{artifact}[mcp]"])
         tools = json.loads(run([str(python), "-c", MCP_PROBE, str(codelens), str(repo), str(tmp / "home")]))
         assert tools == MCP_TOOLS, tools
+        run([str(python), "-m", "pip", "install", "--quiet", f"{artifact}[tui]"])
+        assert run([str(python), "-c", TUI_PROBE, sid], env) == "tui ok\n"
         print(
-            f"ok  {artifact.name}: metadata, --version, doctor, open, search, mcp extra (9 tools over stdio)"
+            f"ok  {artifact.name}: metadata, --version, doctor, open, search, "
+            "mcp extra (9 tools over stdio), tui extra (headless open and quit)"
         )
 
 
