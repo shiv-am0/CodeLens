@@ -10,7 +10,7 @@ from typing import Annotated
 import typer
 
 from .application import Browser
-from .domain import GenerationError, Missing, PolicyError, Record
+from .domain import GenerationError, Missing, PolicyError, Record, printable
 
 app = typer.Typer(
     no_args_is_help=True, add_completion=False, help="Capture and browse local repository snapshots."
@@ -22,6 +22,10 @@ app.add_typer(mcp_app, name="mcp")
 MCP_INSTALL = (
     "The MCP server needs the optional extra: pipx install 'codelens-terminal[mcp]' "
     "(or add it to an existing install: pipx inject codelens-terminal 'mcp>=2.3,<3')."
+)
+TUI_INSTALL = (
+    "The terminal UI needs the optional extra: pipx install 'codelens-terminal[tui]' "
+    "(or add it to an existing install: pipx inject codelens-terminal 'textual>=8.2,<9')."
 )
 Json = Annotated[bool, typer.Option("--json", help="Write one JSON result.")]
 Offline = Annotated[bool, typer.Option("--offline", help="Block network operations.")]
@@ -71,11 +75,6 @@ def root(
 ) -> None:
     # Typer calls this before any command; it only hosts the global --version option.
     return
-
-
-def printable(value: object) -> str:
-    """Escape control characters so repository text cannot drive the terminal."""
-    return "".join(ch if ch.isprintable() or ch in "\n\t" else ascii(ch)[1:-1] for ch in str(value))
 
 
 def display(result: Record | list[Record], as_json: bool) -> None:
@@ -398,6 +397,28 @@ def mcp_serve(
             raise ValueError(MCP_INSTALL) from None
         raise
     serve([Path.cwd(), *(allow or [])], offline)
+
+
+@app.command()
+def tui(
+    session_id: Annotated[
+        str | None,
+        typer.Argument(
+            callback=lambda value: None if value is None else resolve_session(value),
+            help="Open this session directly: an ID, a unique prefix or `last`. Omit to pick one.",
+            show_default=False,
+        ),
+    ] = None,
+    offline: Offline = False,
+) -> None:
+    """Browse sessions, files, search results and saved sections in a full-screen terminal app."""
+    try:
+        from .tui import run
+    except ModuleNotFoundError as exc:
+        if (exc.name or "").partition(".")[0] == "textual":
+            raise ValueError(TUI_INSTALL) from None
+        raise
+    run(Browser(offline), session_id)
 
 
 def main() -> None:

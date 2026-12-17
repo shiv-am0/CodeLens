@@ -35,9 +35,11 @@ Changelog = "https://github.com/shiv-am0/CodeLens/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 # Contributor tooling only; end users install the core dependencies above.
-dev = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1", "mcp==2.3.0"]
+dev = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1", "mcp==2.3.0", "textual==8.2.8"]
 # `codelens mcp serve`: the official MCP SDK, kept out of the core because it is large.
 mcp = ["mcp>=2.3,<3"]
+# `codelens tui`: the Textual terminal UI framework, optional like the MCP server.
+tui = ["textual>=8.2,<9"]
 
 [project.scripts]
 codelens = "codelens.cli:main"
@@ -46,7 +48,7 @@ codelens = "codelens.cli:main"
 where = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests/unit", "tests/local", "tests/generation", "tests/mcp"]
+testpaths = ["tests/unit", "tests/local", "tests/generation", "tests/mcp", "tests/tui"]
 
 [tool.ruff]
 line-length = 110
