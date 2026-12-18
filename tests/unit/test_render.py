@@ -2,7 +2,8 @@
 
 import pytest
 
-from codelens.cli import render_markdown, transcript
+from codelens.cli import render_markdown
+from codelens.records import transcript
 
 
 def test_control_characters_are_escaped_and_markup_stays_literal(capsys: pytest.CaptureFixture[str]) -> None:
