@@ -10,6 +10,7 @@ CodeLens is a command-line tool that captures a repository into a local snapshot
 - **Grounded answers.** Eight analysis sections and a chat, each citing `path:Lstart-Lend` evidence. Uncited answers are rejected.
 - **Many languages.** Evidence selection recognises routes, entry points and models in Python, JavaScript/TypeScript, Java, Go and Rust.
 - **Your choice of model.** OpenAI (cloud) or Ollama (fully local).
+- **A terminal UI.** `codelens tui` browses sessions, files, search results and saved answers in one full-screen view.
 - **Works with your AI assistant.** An MCP server lets Claude Code, Codex and other MCP clients search snapshots, read exact lines and save cited answers.
 
 ## Requirements
@@ -133,6 +134,34 @@ Markdown and JSON exports include saved versions, chat and the source excerpts u
 
 To see the diagram drawn, open the `.mmd` file (or the Markdown export) in a Mermaid-aware viewer, such as VS Code's Markdown preview with Mermaid support or https://mermaid.live. SVGs rendered by Mermaid CLI keep their labels as HTML, which browsers display but many image viewers and editors leave blank; open them in a browser, or render a PNG instead.
 
+## Terminal UI
+
+`codelens tui` opens a full-screen, keyboard-driven view of your saved sessions. It needs the optional TUI extra:
+
+```bash
+pipx install 'codelens-terminal[tui]'
+# or add it to an existing install:
+pipx inject codelens-terminal 'textual>=8.2,<9'
+
+codelens tui           # pick a session, or capture a folder or GitHub URL
+codelens tui last      # open the newest session directly
+```
+
+| Key | Action |
+|---|---|
+| Arrows, Enter | Move and open: sessions, folders, files, search hits, sections |
+| `1` `2` `3` | Source, Search and Sections tabs |
+| `/` | Search the snapshot |
+| `n` / `p` | Next or previous 200 lines of a file |
+| `s` | Back to the session list |
+| Tab, Shift+Tab | Move between panes |
+| `q` | Quit |
+
+- **Sections tab.** Shows each of the eight sections with its status: ✓ complete, ✗ failed, ⏸ cancelled or interrupted, · not generated. Failed and partial attempts show what was saved and why. The diagram is shown as Mermaid source.
+- **Reads only, for now.** Generate sections with `codelens analyze` and ask with `codelens ask`; the TUI shows the results. Answers saved by an AI assistant over MCP appear here too.
+- **Offline.** Everything except capturing a GitHub repository works with `--offline`.
+- **Safe display.** Repository and model text is shown exactly as stored: markup-like text such as `[bold]` stays literal, terminal control characters are escaped, and links are not opened.
+
 ## Use with AI assistants (MCP)
 
 `codelens mcp serve` runs an [MCP](https://modelcontextprotocol.io) server, so AI coding assistants can use CodeLens directly. The assistant writes answers with **its own model**. CodeLens supplies:
@@ -189,7 +218,7 @@ python -m venv .venv && . .venv/bin/activate
 python -m pip install -e '.[dev]'
 ruff check && ruff format --check   # lint and formatting
 mypy                                # strict type check of src/codelens
-python -m pytest -q                 # tests/unit, tests/local, tests/generation, tests/mcp
+python -m pytest -q                 # tests/unit, tests/local, tests/generation, tests/mcp, tests/tui
 ```
 
 The integration tests run the installed `codelens` executable in fresh processes, so install the package first. CI runs the same checks on Python 3.12, 3.13 and 3.14, and builds the wheel and sdist and installs each outside the checkout (`tests/package/check_dist.py`). Releases are published by `.github/workflows/release.yml`; see `docs/releasing.md`.
@@ -204,7 +233,7 @@ Schema changes go in a new step appended to `MIGRATIONS` in `src/codelens/persis
 ## Project status
 
 - **Hosted demo retired.** CodeLens began as a hosted web app (FastAPI and Next.js). That app has been retired in favour of this CLI; its last version is preserved at the git tag [`hosted-final`](https://github.com/shiv-am0/CodeLens/tree/hosted-final).
-- **Next:** a terminal UI (`codelens tui`), and more model providers.
+- **Next:** generation and chat inside the terminal UI, and more model providers.
 
 ## License
 

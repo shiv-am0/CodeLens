@@ -54,6 +54,11 @@ class Missing(Exception):
     """A requested saved record does not exist."""
 
 
+def printable(value: object) -> str:
+    """Escape control characters so repository or model text cannot drive the terminal."""
+    return "".join(ch if ch.isprintable() or ch in "\n\t" else ascii(ch)[1:-1] for ch in str(value))
+
+
 @dataclass(frozen=True)
 class Locations:
     data: Path

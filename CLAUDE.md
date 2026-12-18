@@ -26,13 +26,14 @@ Work happens on one branch per roadmap phase. Python 3.12+ is declared (`.python
 - `records`: projections of saved outputs (show, history, export)
 - `settings`: platformdirs paths and user settings
 - `cli`: Typer commands and the exit-code mapping in `main()`
+- `mcp_server`, `tui`: optional adapters (extras `[mcp]`, `[tui]`), imported only by `codelens mcp serve` and `codelens tui`
 
-Tests: `tests/unit` (pure functions, including evidence selection), `tests/local` (capture, search, sessions), `tests/generation` (generation, plus `wire_fixture.py` for deterministic streams). Manual scripts, not collected by pytest: `tests/generation/loopback_smoke.py`, `tests/eval/evidence_report.py` (offline evidence-selection score, `--suite all`) and `tests/load/load_test.py` (latency and throughput; see `docs/performance.md`).
+Tests: `tests/unit` (pure functions, including evidence selection), `tests/local` (capture, search, sessions), `tests/generation` (generation, plus `wire_fixture.py` for deterministic streams), `tests/mcp` (SDK client, in-memory and stdio), `tests/tui` (Textual Pilot key presses). Manual scripts, not collected by pytest: `tests/generation/loopback_smoke.py`, `tests/eval/evidence_report.py` (offline evidence-selection score, `--suite all`) and `tests/load/load_test.py` (latency and throughput; see `docs/performance.md`).
 
 ## Commands (repo root, root `.venv`)
 ```bash
 python -m pip install -e ".[dev]"
-python -m pytest -q                                     # tests/unit, tests/local, tests/generation
+python -m pytest -q                                     # unit, local, generation, mcp, tui
 ruff check . && ruff format --check .
 mypy                                                    # strict, configured in pyproject.toml
 timeout 25 python tests/generation/loopback_smoke.py    # needs loopback socket permission
