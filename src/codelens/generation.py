@@ -2,14 +2,14 @@
 
 import sqlite3
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing
 from dataclasses import asdict
 from uuid import uuid4
 
 from . import context, persistence, records, settings
 from .application import Browser
-from .domain import Evidence, GenerationError, Message, PolicyError, Record
+from .domain import Cancelled, Evidence, GenerationError, Message, PolicyError, Record
 
 
 class Analysis:
@@ -17,6 +17,29 @@ class Analysis:
 
     def __init__(self, browser: Browser) -> None:
         self.browser = browser
+
+    def sections(
+        self,
+        sid: str,
+        names: Sequence[str],
+        regenerate: bool = False,
+        on_text: Callable[[str, str], None] | None = None,
+    ) -> Iterator[Record]:
+        """Generate `names` in order, yielding one summary per section.
+
+        A GenerationError (a bad response or provider reply) affects only its section, so it
+        is yielded as a failed summary and the run goes on. Any other error (offline, lock
+        held, unknown session, missing settings, a cancel) applies to every section, so it
+        stops the run. `on_text(section, delta)` receives streamed text.
+        """
+        for name in names:
+            stream = None if on_text is None else (lambda delta, name=name: on_text(name, delta))
+            try:
+                item = self.run(sid, name, regenerate=regenerate, on_text=stream)
+            except GenerationError as exc:
+                yield {"section": name, "id": None, "status": "failed", "cached": False, "error": str(exc)}
+                continue
+            yield {k: item[k] for k in ("section", "id", "status", "cached")}
 
     def run(
         self,
@@ -159,7 +182,7 @@ class Analysis:
                 (final, usage, gid),
             )
         except BaseException as exc:
-            status = "cancelled" if isinstance(exc, KeyboardInterrupt) else "failed"
+            status = "cancelled" if isinstance(exc, (KeyboardInterrupt, Cancelled)) else "failed"
             error = str(exc) if isinstance(exc, (GenerationError, PolicyError)) else status
             db.execute(
                 """UPDATE generation SET body=?,status=?,error=?,usage=?,updated_at=CURRENT_TIMESTAMP

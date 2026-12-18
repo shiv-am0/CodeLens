@@ -1,4 +1,4 @@
-import { BookOpenCheck, Cpu, FileOutput, Languages, Lock, WifiOff } from "lucide-react";
+import { BookOpenCheck, Cpu, Languages, Lock, SquareTerminal, WifiOff } from "lucide-react";
 import { Reveal } from "./Reveal";
 
 const FEATURES = [
@@ -28,9 +28,9 @@ const FEATURES = [
     text: "Your API key is read from the environment, never saved. .env files, key files and databases are never captured.",
   },
   {
-    icon: FileOutput,
-    title: "Export anywhere",
-    text: "Markdown and JSON with the source excerpts used, or a raw Mermaid architecture diagram.",
+    icon: SquareTerminal,
+    title: "A terminal UI, and export anywhere",
+    text: "codelens tui browses files, search results and saved answers, streams new ones and cancels with Esc. Export Markdown, JSON or a raw Mermaid diagram.",
   },
 ];
 

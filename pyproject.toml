@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codelens-terminal"
-version = "0.4.0"
+version = "0.5.0"
 description = "Understand any codebase from your terminal: local snapshots, offline search and citation-backed AI analysis"
 readme = "README.md"
 license = "MIT"
@@ -49,6 +49,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit", "tests/local", "tests/generation", "tests/mcp", "tests/tui"]
+markers = ["generates: a TUI test that may import the generation modules (sockets stay blocked)"]
 
 [tool.ruff]
 line-length = 110

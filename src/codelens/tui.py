@@ -1,8 +1,14 @@
 """Full-screen terminal adapter (`codelens tui`) over the same application services as the CLI.
 
 Textual is an optional extra, so only `cli.tui` imports this module. Every screen reads through
-`application.Browser`, so the TUI follows the CLI's rules: stored reads never need the network,
-and offline mode blocks GitHub capture.
+`application.Browser` and generates through `generation.Analysis`, so the TUI follows the CLI's
+rules: stored reads never need the network, offline mode blocks capture from GitHub and all
+inference, and one session generates one answer at a time. The generation modules are imported
+only when the user generates, so browsing never loads them.
+
+Generation runs in a worker thread. Streamed text reaches the screen through
+`call_from_thread`, and Escape sets an event that makes the stream callback raise `Cancelled`,
+which saves the partial answer as cancelled. The cancel takes effect at the next streamed text.
 
 Repository and model text is untrusted. It is shown as plain text: widgets are built with
 `markup=False` or from rich `Text`/`Syntax` objects, notifications pass `markup=False`, control
@@ -10,7 +16,10 @@ characters are escaped with `printable`, and links in saved answers are not open
 """
 
 import sqlite3
+import threading
 from collections.abc import Callable
+from functools import partial
+from pathlib import Path
 from typing import ClassVar
 
 from rich.syntax import Syntax
@@ -18,6 +27,7 @@ from rich.text import Text
 from textual import work
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
+from textual.command import DiscoveryHit, Hit, Hits, Provider
 from textual.containers import Horizontal, ScrollableContainer, Vertical, VerticalScroll
 from textual.screen import Screen
 from textual.widgets import (
@@ -35,7 +45,8 @@ from textual.widgets.tree import TreeNode
 
 from .application import Browser
 from .context import SECTIONS
-from .domain import MAX_FILES, GenerationError, Missing, PolicyError, Record, printable
+from .domain import MAX_FILES, Cancelled, GenerationError, Missing, PolicyError, Record, printable
+from .records import render, transcript, write_new
 
 # Errors a user action can cause. They become notifications; anything else is a bug and
 # reaches Textual's own error screen.
@@ -130,17 +141,67 @@ class Picker(Screen[None]):
         self.app.call_from_thread(self.app_.open_session, record["session_id"])
 
 
+class SessionCommands(Provider):
+    """Ctrl+P commands for the open session: generate, show, search, ask, export and switch."""
+
+    def commands(self) -> list[tuple[str, Callable[[], object], str]]:
+        screen = self.screen
+        assert isinstance(screen, SessionView)
+        items: list[tuple[str, Callable[[], object], str]] = [
+            ("Generate all sections", screen.action_generate_all, "Completed sections are reused."),
+        ]
+        for name in SECTIONS:
+            items += [
+                (f"Generate {name}", partial(screen.generate_section, name, False), "Reuses a saved answer."),
+                (
+                    f"Regenerate {name}",
+                    partial(screen.generate_section, name, True),
+                    "Ignores saved answers.",
+                ),
+                (f"Show {name}", partial(screen.show_named, name), "Open the saved answer."),
+            ]
+        items += [
+            ("Search the snapshot", screen.action_search, ""),
+            ("Ask a question", partial(screen.action_tab, "chat-tab"), ""),
+            ("Cancel generation", screen.action_cancel, "Keeps the partial answer."),
+            ("Export Markdown", screen.action_export, "Writes codelens-<session>.md here."),
+            ("Export diagram", partial(screen.action_export, True), "Writes codelens-<session>.mmd here."),
+            ("Switch session", screen.action_switch, ""),
+        ]
+        return items
+
+    async def discover(self) -> Hits:
+        for name, command, help_text in self.commands():
+            yield DiscoveryHit(name, command, help=help_text)
+
+    async def search(self, query: str) -> Hits:
+        matcher = self.matcher(query)
+        for name, command, help_text in self.commands():
+            score = matcher.match(name)
+            if score > 0:
+                yield Hit(score, matcher.highlight(name), command, help=help_text)
+
+
 class SessionView(Screen[None]):
-    """One session: the snapshot's file tree beside source, search and saved-section tabs."""
+    """One session: the file tree beside Source, Search, Sections and Chat tabs."""
+
+    COMMANDS = {SessionCommands}
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("s", "switch", "Sessions"),
         Binding("1", "tab('source-tab')", "Source"),
         Binding("2", "tab('search-tab')", "Search"),
         Binding("3", "tab('sections-tab')", "Sections"),
+        Binding("4", "tab('chat-tab')", "Chat"),
         Binding("slash", "search", "Find"),
-        Binding("n", "page(1)", "Next page"),
-        Binding("p", "page(-1)", "Previous page"),
+        Binding("g", "generate", "Generate"),
+        Binding("r", "generate(True)", "Regenerate", show=False),
+        Binding("G", "generate_all", "Generate all", show=False),
+        Binding("escape", "cancel", "Cancel"),
+        Binding("e", "export", "Export"),
+        Binding("E", "export(True)", "Export diagram", show=False),
+        Binding("n", "page(1)", "Next page", show=False),
+        Binding("p", "page(-1)", "Previous page", show=False),
         Binding("q", "app.quit", "Quit"),
     ]
 
@@ -152,6 +213,9 @@ class SessionView(Screen[None]):
         self.end = 0
         self.line_count = 0
         self.hits: list[Record] = []
+        self.stop = threading.Event()  # Set by Escape; checked by the worker's stream callback.
+        self.busy = False  # One generation at a time, as the session lock enforces anyway.
+        self.live: str | None = None  # The section (or "chat") currently streaming.
 
     @property
     def app_(self) -> "CodeLensApp":
@@ -174,8 +238,15 @@ class SessionView(Screen[None]):
                     yield DataTable(id="sections", cursor_type="row")
                     with Vertical(id="section-pane"):
                         yield Static(id="banner", markup=False)
-                        with VerticalScroll():
+                        with VerticalScroll(id="section-scroll"):
                             yield Markdown(id="section", open_links=False)
+                with TabPane("Chat", id="chat-tab"):
+                    with VerticalScroll(id="chat-scroll"):
+                        yield Markdown(id="transcript", open_links=False)
+                        # The streaming answer gets its own widget: Markdown.append drops the
+                        # block that was last before streaming began (here the reply heading).
+                        yield Markdown(id="reply", open_links=False)
+                    yield Input(placeholder="Ask about this snapshot, then press Enter", id="ask")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -189,10 +260,13 @@ class SessionView(Screen[None]):
         self.sub_title = f"session {self.sid[:8]} · snapshot {meta['snapshot_id'][:8]}{badge}"
         self.fill_tree(self.app_.attempt(browser.files, self.sid, MAX_FILES) or [])
         self.query_one("#hits", DataTable).add_columns("Path", "Lines", "Match")
-        sections = self.query_one("#sections", DataTable)
-        sections.add_columns("", "Section", "Status")
+        self.columns = self.query_one("#sections", DataTable).add_columns("", "Section", "Status")
         self.fill_sections(meta.get("artifacts", []))
+        self.show_transcript()
         self.query_one("#files", Tree).focus()
+
+    def on_unmount(self) -> None:
+        self.stop.set()  # Leaving the session cancels its generation; the partial answer is saved.
 
     def fill_tree(self, rows: list[Record]) -> None:
         """Build folder nodes from the stored paths; excluded files are dimmed and say why."""
@@ -213,10 +287,23 @@ class SessionView(Screen[None]):
             folders["/".join(parts[:-1])].add_leaf(label, data=row)
 
     def fill_sections(self, artifacts: list[Record]) -> None:
-        table = self.query_one("#sections", DataTable)
-        table.clear()
+        """Add one row per section, or update the marks in place so the cursor stays put."""
         for name, state in section_states(artifacts).items():
-            table.add_row(MARKS[state], name, "not generated" if state == "none" else state, key=name)
+            self.mark(name, state)
+
+    def mark(self, name: str, state: str) -> None:
+        table = self.query_one("#sections", DataTable)
+        label = "not generated" if state == "none" else state
+        if name in table.rows:
+            table.update_cell(name, self.columns[0], MARKS[state])
+            table.update_cell(name, self.columns[2], label)
+        else:
+            table.add_row(MARKS[state], name, label, key=name)
+
+    def refresh_sections(self) -> None:
+        meta = self.app_.attempt(self.app_.browser.resume, self.sid)
+        if meta is not None:
+            self.fill_sections(meta.get("artifacts", []))
 
     # Source
 
@@ -270,13 +357,21 @@ class SessionView(Screen[None]):
     def action_tab(self, tab: str) -> None:
         """Show a tab and focus its main widget, so arrow keys work there at once."""
         self.query_one("#tabs", TabbedContent).active = tab
-        target = {"source-tab": "#source-scroll", "search-tab": "#query", "sections-tab": "#sections"}[tab]
+        target = {
+            "source-tab": "#source-scroll",
+            "search-tab": "#query",
+            "sections-tab": "#sections",
+            "chat-tab": "#ask",
+        }[tab]
         self.query_one(target).focus()
 
     def action_search(self) -> None:
         self.action_tab("search-tab")
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "ask":
+            self.ask_question(event.value)
+            return
         table = self.query_one("#hits", DataTable)
         table.clear()
         self.hits = self.app_.attempt(self.app_.browser.search, self.sid, event.value, 50) or []
@@ -307,8 +402,9 @@ class SessionView(Screen[None]):
             self.show_section(key)
 
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
-        if event.data_table.id == "sections" and event.row_key.value is not None:
-            self.show_section(event.row_key.value)
+        name = event.row_key.value
+        if event.data_table.id == "sections" and name is not None and name != self.live:
+            self.show_section(name)
 
     def show_section(self, name: str) -> None:
         banner = self.query_one("#banner", Static)
@@ -317,8 +413,8 @@ class SessionView(Screen[None]):
             item = self.app_.browser.artifact(self.sid, name)
         except Missing:
             banner.update(
-                f"{name} has not been generated yet. The terminal UI shows saved answers; "
-                f"to generate this one, run in a shell: codelens analyze {self.sid[:8]} --section {name}"
+                f"{name} has not been generated yet. Press g to generate it (after codelens setup), "
+                f"or run in a shell: codelens analyze {self.sid[:8]} --section {name}"
             )
             view.update("")
             return
@@ -341,8 +437,162 @@ class SessionView(Screen[None]):
         banner.update("\n".join(notes))
         view.update(body)
 
+    def show_named(self, name: str) -> None:
+        self.action_tab("sections-tab")
+        self.query_one("#sections", DataTable).move_cursor(row=list(SECTIONS).index(name))
+
     def action_switch(self) -> None:
         self.app.pop_screen()
+
+    # Generation
+
+    def action_generate(self, regenerate: bool = False) -> None:
+        cursor = self.query_one("#sections", DataTable).cursor_row
+        self.generate_section(list(SECTIONS)[cursor], regenerate)
+
+    def action_generate_all(self) -> None:
+        self.begin(list(SECTIONS), regenerate=False)
+
+    def generate_section(self, name: str, regenerate: bool) -> None:
+        self.show_named(name)
+        self.begin([name], regenerate)
+
+    def begin(self, names: list[str], regenerate: bool) -> None:
+        if self.claim():
+            self.action_tab("sections-tab")
+            self.generate(names, regenerate)
+
+    def claim(self) -> bool:
+        """Mark the screen busy, or say why another generation cannot start."""
+        if self.busy:
+            self.notify("A generation is running. Press Escape to cancel it.", markup=False)
+            return False
+        self.busy = True
+        self.stop.clear()
+        return True
+
+    @work(thread=True, exit_on_error=False, group="generate")
+    def generate(self, names: list[str], regenerate: bool) -> None:
+        from .generation import Analysis  # Imported only when the user generates.
+
+        def run() -> None:
+            sections = Analysis(self.app_.browser).sections(self.sid, names, regenerate, self.streamed)
+            for summary in sections:
+                self.ui(self.section_done, summary)
+
+        self.guarded(run)
+
+    def ask_question(self, question: str) -> None:
+        if not question.strip() or not self.claim():
+            return
+        self.query_one("#ask", Input).value = ""
+        earlier = self.app_.attempt(self.app_.browser.history, self.sid) or []
+        so_far = transcript(earlier) + "\n\n" if earlier else ""
+        self.query_one("#transcript", Markdown).update(
+            printable(f"{so_far}### You\n\n{question}\n\n### CodeLens")
+        )
+        self.query_one("#reply", Markdown).update("")
+        self.ask(question)
+
+    @work(thread=True, exit_on_error=False, group="generate")
+    def ask(self, question: str) -> None:
+        from .generation import Analysis  # Imported only when the user generates.
+
+        self.guarded(
+            lambda: Analysis(self.app_.browser).run(
+                self.sid, "chat", question, on_text=partial(self.streamed, "chat")
+            )
+        )
+
+    def guarded(self, job: Callable[[], object]) -> None:
+        """Run a generation job in the worker thread; report its outcome on the UI thread."""
+        try:
+            job()
+        except Cancelled:
+            self.ui(self.notify, "Cancelled. The partial answer is saved.", markup=False)
+        except Exception as exc:  # Expected errors and bugs alike: the worker must not end silently.
+            self.ui(self.app_.report, exc)
+        finally:
+            self.ui(self.generation_over)
+
+    def ui(self, callback: Callable[..., object], *args: object, **kwargs: object) -> None:
+        """From the worker thread, run `callback` on the UI thread, unless this screen was closed.
+
+        Leaving the session (or quitting) cancels the generation; its last updates then have
+        no screen to draw on, and the saved record already holds the outcome.
+        """
+        if self.is_attached:
+            self.app.call_from_thread(callback, *args, **kwargs)
+
+    def streamed(self, section: str, delta: str) -> None:
+        """The stream callback, called in the worker thread for each piece of text."""
+        if self.stop.is_set():
+            raise Cancelled
+        self.ui(self.show_stream, section, delta)
+
+    def show_stream(self, section: str, delta: str) -> None:
+        if section == "chat":
+            self.query_one("#reply", Markdown).append(printable(delta))
+            self.query_one("#chat-scroll", VerticalScroll).scroll_end(animate=False)
+            return
+        if self.live != section:  # The first text of a section: clear the view for it.
+            self.live = section
+            self.mark(section, "running")
+            self.query_one("#sections", DataTable).move_cursor(row=list(SECTIONS).index(section))
+            self.query_one("#banner", Static).update(f"Generating {section}… Press Escape to cancel.")
+            self.query_one("#section", Markdown).update("")
+        self.query_one("#section", Markdown).append(printable(delta))
+        self.query_one("#section-scroll", VerticalScroll).scroll_end(animate=False)
+
+    def section_done(self, summary: Record) -> None:
+        self.live = None
+        self.refresh_sections()
+        if summary["status"] == "failed":
+            self.app_.report(GenerationError(f"{summary['section']}: {summary['error']}"))
+        elif summary["cached"]:
+            self.notify(f"{summary['section']}: reused the saved answer.", markup=False)
+        self.show_section(summary["section"])
+
+    def generation_over(self) -> None:
+        self.busy = False
+        self.live = None
+        self.refresh_sections()
+        self.show_transcript()
+        table = self.query_one("#sections", DataTable)
+        self.show_section(list(SECTIONS)[table.cursor_row])
+
+    def action_cancel(self) -> None:
+        if self.busy and not self.stop.is_set():
+            self.stop.set()
+            self.notify("Cancelling at the next streamed text…", markup=False)
+
+    def show_transcript(self) -> None:
+        messages = self.app_.attempt(self.app_.browser.history, self.sid) or []
+        text = transcript(messages) if messages else "No questions yet. Type one below and press Enter."
+        self.query_one("#transcript", Markdown).update(printable(text))
+        self.query_one("#reply", Markdown).update("")
+
+    # Export
+
+    def action_export(self, diagram: bool = False) -> None:
+        """Write the session's Markdown export, or its diagram, as a new file in the current folder."""
+        browser = self.app_.browser
+        path = Path.cwd() / f"codelens-{self.sid[:8]}.{'mmd' if diagram else 'md'}"
+        try:
+            if diagram:
+                item = browser.artifact(self.sid, "diagram")
+                if item["status"] != "complete":
+                    raise PolicyError("No completed diagram to export.")
+                text = item["body"]
+            else:
+                text = render(browser.archive(self.sid), "markdown")
+            write_new(path, text)
+        except FileExistsError:
+            self.app_.report(PolicyError(f"{path} already exists. Move or delete it, then export again."))
+        except EXPECTED as exc:
+            self.app_.report(exc)
+        else:
+            self.notify(f"Exported {path}", markup=False)
 
 
 class CodeLensApp(App[None]):
@@ -356,6 +606,7 @@ class CodeLensApp(App[None]):
     #source-title, #banner { padding: 0 1; color: $text-muted; }
     #sections { width: 34; }
     #section-pane { width: 1fr; padding-left: 1; }
+    #chat-scroll { height: 1fr; }
     #empty { padding: 1 2; color: $text-muted; }
     """
 

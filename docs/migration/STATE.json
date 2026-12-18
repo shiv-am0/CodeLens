@@ -1,6 +1,6 @@
 {
   "baseline_commit": "f525097",
-  "branch": "feat/tui-browse",
+  "branch": "feat/tui-generate",
   "initial_worktree": "clean",
   "current_authorized_phase": 5,
   "next_phase": 6,
@@ -291,6 +291,26 @@
       "phase": "R5",
       "command": "manual: codelens tui in tmux (send-keys/capture-pane) and vhs screenshots, temporary CODELENS_HOME",
       "result": "Picker, tree, source paging, search jump with highlighted lines, sections with an MCP-saved answer, offline badge and q all work. Fixed during the run: tabs overflowing the screen, banner not wrapping, long lines cut off."
+    },
+    {
+      "phase": "R5",
+      "command": "python -m pytest -q (pipefail) ; ruff check . && ruff format --check . ; mypy ; loopback smoke",
+      "result": "302 passed (23 in tests/tui, 3 new in tests/generation); ruff clean; mypy: no issues in 14 source files; loopback smoke passed."
+    },
+    {
+      "phase": "R5",
+      "command": "mutation: drop Cancelled from the status mapping ; ignore the stop event in the TUI stream callback",
+      "result": "The core cancel test fails with ('failed', ..., 'failed'); both TUI cancel tests fail (✓ instead of ⏸, failed instead of cancelled). Code restored."
+    },
+    {
+      "phase": "R5",
+      "command": "manual: codelens tui in tmux and vhs against a loopback fake Ollama server (127.0.0.1), temporary CODELENS_HOME",
+      "result": "g streams with a running mark then ✓; Escape shows 'Cancelling…' then 'Cancelled…' and ⏸; chat streams under the You/CodeLens headings; the palette lists Generate/Regenerate/Show commands. Found and fixed: the reply heading vanished while streaming (Textual Markdown.append)."
+    },
+    {
+      "phase": "R5",
+      "command": "frontend: npm ci && npm run lint && npm run build (clean copy)",
+      "result": "Lint clean; 150 kB first-load JS; the TUI is in the features card and a new FAQ entry."
     }
   ],
   "verification_limits": [
@@ -326,6 +346,6 @@
     "fix_0_3_2_status": "released: codelens-terminal 0.3.2 on PyPI and GitHub Release v0.3.2; merged in PR #12",
     "fix_0_3_3_status": "implemented on branch fix/0.3.3 (worktree); release needs a merged PR, tag v0.3.3 and approval",
     "phase_4_status": "released: codelens-terminal 0.4.0 on PyPI and GitHub Release v0.4.0; merged in PR #14",
-    "phase_5_status": "part A (browsing) implemented on branch feat/tui-browse; part B (generation, chat, cancel, export, palette) next on feat/tui-generate; 0.5.0 after part B"
+    "phase_5_status": "part A merged (PR #15); part B (generation, chat, cancel, export, palette) implemented on branch feat/tui-generate with version 0.5.0; release after merge and tag v0.5.0"
   }
 }
