@@ -10,7 +10,7 @@ CodeLens is a command-line tool that captures a repository into a local snapshot
 - **Grounded answers.** Eight analysis sections and a chat, each citing `path:Lstart-Lend` evidence. Uncited answers are rejected.
 - **Many languages.** Evidence selection recognises routes, entry points and models in Python, JavaScript/TypeScript, Java, Go and Rust.
 - **Your choice of model.** OpenAI (cloud) or Ollama (fully local).
-- **A terminal UI.** `codelens tui` browses sessions, files, search results and saved answers in one full-screen view.
+- **A terminal UI.** `codelens tui` browses sessions, files and search results, and generates, chats and exports in one full-screen view.
 - **Works with your AI assistant.** An MCP server lets Claude Code, Codex and other MCP clients search snapshots, read exact lines and save cited answers.
 
 ## Requirements
@@ -136,7 +136,7 @@ To see the diagram drawn, open the `.mmd` file (or the Markdown export) in a Mer
 
 ## Terminal UI
 
-`codelens tui` opens a full-screen, keyboard-driven view of your saved sessions. It needs the optional TUI extra:
+`codelens tui` opens a full-screen, keyboard-driven view of your sessions: browse and search the snapshot, generate sections, chat, and export. It needs the optional TUI extra:
 
 ```bash
 pipx install 'codelens-terminal[tui]'
@@ -150,16 +150,22 @@ codelens tui last      # open the newest session directly
 | Key | Action |
 |---|---|
 | Arrows, Enter | Move and open: sessions, folders, files, search hits, sections |
-| `1` `2` `3` | Source, Search and Sections tabs |
+| `1` `2` `3` `4` | Source, Search, Sections and Chat tabs |
 | `/` | Search the snapshot |
 | `n` / `p` | Next or previous 200 lines of a file |
+| `g` / `r` | Generate the selected section, reusing a saved answer / regenerate it |
+| `G` | Generate all eight sections |
+| Escape | Cancel the running generation; the partial answer is saved |
+| `e` / `E` | Export the session as Markdown / the diagram as Mermaid, to a new file in the current folder |
+| Ctrl+P | Command palette: every action above, by name |
 | `s` | Back to the session list |
 | Tab, Shift+Tab | Move between panes |
 | `q` | Quit |
 
 - **Sections tab.** Shows each of the eight sections with its status: ✓ complete, ✗ failed, ⏸ cancelled or interrupted, · not generated. Failed and partial attempts show what was saved and why. The diagram is shown as Mermaid source.
-- **Reads only, for now.** Generate sections with `codelens analyze` and ask with `codelens ask`; the TUI shows the results. Answers saved by an AI assistant over MCP appear here too.
-- **Offline.** Everything except capturing a GitHub repository works with `--offline`.
+- **Generating and chatting.** Run `codelens setup` once first, as for `analyze` and `ask`; the same model, cache and rules apply. Answers stream in as they are written. In the Chat tab, type a question and press Enter. Answers saved by an AI assistant over MCP appear here too.
+- **Cancelling.** Escape takes effect at the next piece of streamed text. Leaving the session or quitting also cancels, and the partial answer is kept as cancelled.
+- **Offline.** Browsing, search, saved answers and export work with `--offline`; capturing from GitHub and generating are blocked.
 - **Safe display.** Repository and model text is shown exactly as stored: markup-like text such as `[bold]` stays literal, terminal control characters are escaped, and links are not opened.
 
 ## Use with AI assistants (MCP)
@@ -233,7 +239,7 @@ Schema changes go in a new step appended to `MIGRATIONS` in `src/codelens/persis
 ## Project status
 
 - **Hosted demo retired.** CodeLens began as a hosted web app (FastAPI and Next.js). That app has been retired in favour of this CLI; its last version is preserved at the git tag [`hosted-final`](https://github.com/shiv-am0/CodeLens/tree/hosted-final).
-- **Next:** generation and chat inside the terminal UI, and more model providers.
+- **Next:** more model providers, and testing on macOS.
 
 ## License
 

@@ -2,16 +2,24 @@
 
 All notable changes to CodeLens are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-18
 
 ### Added
-- **A terminal UI: `codelens tui`.** A full-screen, keyboard-driven view of your saved sessions.
+- **A terminal UI: `codelens tui`.** A full-screen, keyboard-driven view of your sessions.
   - Install it with the new optional extra: `pipx install 'codelens-terminal[tui]'`. The core install is unchanged.
   - A session picker that can also capture a folder or GitHub URL; `codelens tui SESSION` opens one directly.
   - A file tree of the snapshot, with excluded files marked; source pages of 200 lines with syntax highlighting.
   - Search with `/`; Enter opens the file at the match, with the matching lines highlighted.
-  - The eight saved sections with status marks, including failed and partial attempts and answers saved over MCP.
+  - The eight sections with status marks, including failed, cancelled and partial attempts and answers saved over MCP.
+  - Generate one section (`g`), regenerate it (`r`) or generate all eight (`G`), with the answer streaming in.
+  - A Chat tab that streams answers into the saved conversation.
+  - Escape cancels a generation and keeps the partial answer as cancelled.
+  - Export the session as Markdown (`e`) or the diagram as Mermaid (`E`) to a new file.
+  - A command palette (Ctrl+P) with every action by name.
 - Repository and model text is shown literally: no markup, escaped control characters, links not opened.
+
+### Notes
+- `codelens analyze --all` now uses the same section loop as the TUI. Its behaviour and output are unchanged.
 
 ## [0.4.0] - 2026-12-17
 
@@ -99,6 +107,7 @@ The first release on PyPI, as `codelens-terminal`: `pipx install codelens-termin
 
 Unreleased on PyPI. Local snapshots, offline search, eight analysis sections, chat and export, installed from a checkout.
 
+[0.5.0]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.5.0
 [0.4.0]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.4.0
 [0.3.3]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.3.3
 [0.3.2]: https://github.com/shiv-am0/CodeLens/releases/tag/v0.3.2
