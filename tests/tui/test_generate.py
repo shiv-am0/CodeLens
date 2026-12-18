@@ -170,13 +170,21 @@ async def test_a_second_generation_waits_and_a_saved_answer_is_reused(
 async def test_chat_streams_an_answer_into_the_transcript(
     session: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    fake(monkeypatch, ["Items come from ", "`list_items` [E1]."])
+    stream = fake(monkeypatch, ["Items come from ", "`list_items` [E1]."])
+    stream.gate = threading.Event()
     app = Recorder(Browser(), session)
     async with app.run_test(size=SIZE) as pilot:
         screen = await opened(pilot)
         await pilot.press("4")
         assert "No questions yet" in screen.query_one("#transcript", Markdown).source
         await pilot.press(*"Where do items come from?", "enter")
+        await until(pilot, lambda: screen.live is None and screen.query_one("#reply", Markdown).source)
+        # Mid-stream, both headings ("You" and "CodeLens") are still drawn above the reply.
+        blocks = screen.query_one("#transcript", Markdown).children
+        headings = [block for block in blocks if type(block).__name__ == "MarkdownH3"]
+        assert len(headings) == 2
+        assert screen.query_one("#reply", Markdown).source == "Items come from "
+        stream.gate.set()
         await finish(pilot)
         text = screen.query_one("#transcript", Markdown).source
         assert "### You\n\nWhere do items come from?" in text

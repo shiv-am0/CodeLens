@@ -243,6 +243,9 @@ class SessionView(Screen[None]):
                 with TabPane("Chat", id="chat-tab"):
                     with VerticalScroll(id="chat-scroll"):
                         yield Markdown(id="transcript", open_links=False)
+                        # The streaming answer gets its own widget: Markdown.append drops the
+                        # block that was last before streaming began (here the reply heading).
+                        yield Markdown(id="reply", open_links=False)
                     yield Input(placeholder="Ask about this snapshot, then press Enter", id="ask")
         yield Footer()
 
@@ -486,8 +489,9 @@ class SessionView(Screen[None]):
         earlier = self.app_.attempt(self.app_.browser.history, self.sid) or []
         so_far = transcript(earlier) + "\n\n" if earlier else ""
         self.query_one("#transcript", Markdown).update(
-            printable(f"{so_far}### You\n\n{question}\n\n### CodeLens\n\n")
+            printable(f"{so_far}### You\n\n{question}\n\n### CodeLens")
         )
+        self.query_one("#reply", Markdown).update("")
         self.ask(question)
 
     @work(thread=True, exit_on_error=False, group="generate")
@@ -528,7 +532,7 @@ class SessionView(Screen[None]):
 
     def show_stream(self, section: str, delta: str) -> None:
         if section == "chat":
-            self.query_one("#transcript", Markdown).append(printable(delta))
+            self.query_one("#reply", Markdown).append(printable(delta))
             self.query_one("#chat-scroll", VerticalScroll).scroll_end(animate=False)
             return
         if self.live != section:  # The first text of a section: clear the view for it.
@@ -566,6 +570,7 @@ class SessionView(Screen[None]):
         messages = self.app_.attempt(self.app_.browser.history, self.sid) or []
         text = transcript(messages) if messages else "No questions yet. Type one below and press Enter."
         self.query_one("#transcript", Markdown).update(printable(text))
+        self.query_one("#reply", Markdown).update("")
 
     # Export
 
