@@ -27,6 +27,10 @@ const QUESTIONS = [
     a: "Yes. Install it with the MCP extra (pipx install 'codelens-terminal[mcp]') and register it with your assistant, for example claude mcp add codelens -- codelens mcp serve. The assistant can then search and read your snapshots, get CodeLens's evidence for a question, and save cited answers, using its own model.",
   },
   {
+    q: "Is there a full-screen interface?",
+    a: "Yes. Install the TUI extra (pipx install 'codelens-terminal[tui]') and run codelens tui. It shows your sessions, a file tree, search and the eight sections, generates and chats with live streaming, and works with the keyboard alone.",
+  },
+  {
     q: "How is this different from pasting code into a chatbot?",
     a: "CodeLens keeps an exact snapshot, picks the most relevant passages itself, and makes the model cite the files and lines it used, so you can check every claim. Answers are saved, versioned and exportable.",
   },
