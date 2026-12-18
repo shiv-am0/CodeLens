@@ -29,8 +29,14 @@ class NoProvider:
 
 
 @pytest.fixture(autouse=True)
-def offline_reads(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
-    """An isolated store, no sockets and no provider imports for every TUI test."""
+def offline_reads(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> Iterator[None]:
+    """An isolated store, no sockets and no provider imports for every TUI test.
+
+    Tests marked `generates` may import the generation modules; they replace the provider
+    stream with a fake, and sockets stay blocked.
+    """
     monkeypatch.setenv("CODELENS_HOME", str(tmp_path / "home"))
     monkeypatch.delenv("CODELENS_OFFLINE", raising=False)
 
@@ -39,6 +45,9 @@ def offline_reads(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[N
 
     monkeypatch.setattr(socket.socket, "connect", deny)
     monkeypatch.setattr(socket, "getaddrinfo", deny)
+    if request.node.get_closest_marker("generates"):
+        yield
+        return
     for name in ("codelens.providers", "codelens.settings", "codelens.generation"):
         monkeypatch.delitem(sys.modules, name, raising=False)
     guard = NoProvider()

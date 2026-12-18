@@ -49,6 +49,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit", "tests/local", "tests/generation", "tests/mcp", "tests/tui"]
+markers = ["generates: a TUI test that may import the generation modules (sockets stay blocked)"]
 
 [tool.ruff]
 line-length = 110
