@@ -317,7 +317,8 @@ class SessionView(Screen[None]):
             item = self.app_.browser.artifact(self.sid, name)
         except Missing:
             banner.update(
-                f"{name} has not been generated yet. Run: codelens analyze {self.sid[:8]} --section {name}"
+                f"{name} has not been generated yet. The terminal UI shows saved answers; "
+                f"to generate this one, run in a shell: codelens analyze {self.sid[:8]} --section {name}"
             )
             view.update("")
             return

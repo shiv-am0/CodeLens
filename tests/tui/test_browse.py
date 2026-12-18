@@ -166,6 +166,7 @@ async def test_sections_show_status_partial_attempts_and_raw_mermaid(repo: Path)
         assert body == "```mermaid\nflowchart TD\n  A --> B\n```"
         banner, body = await select("database")
         assert "has not been generated yet" in banner and body == ""
+        assert f"codelens analyze {sid[:8]} --section database" in banner
 
 
 async def test_repository_text_is_shown_literally(repo: Path) -> None:
