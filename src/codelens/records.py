@@ -1,9 +1,11 @@
 """Generation records and their session-scoped projections. Reads use SQLite alone."""
 
 import json
+import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 
 from .domain import Locations, Missing, Record
 
@@ -97,6 +99,33 @@ def saved(db: sqlite3.Connection, sid: str) -> Record:
         )
     ]
     return dict(session=metadata, artifacts=artifacts, messages=history(db, sid), exchanges=answers)
+
+
+def transcript(messages: list[Record]) -> str:
+    """The saved dialogue as Markdown, one heading per turn, marking unfinished answers."""
+    turns = []
+    for message in messages:
+        speaker = "You" if message["role"] == "user" else "CodeLens"
+        note = "" if message["status"] == "complete" else f" *({message['status']})*"
+        turns.append(f"### {speaker}{note}\n\n{message['content']}")
+    return "\n\n".join(turns) or "No messages yet."
+
+
+def write_new(path: Path, text: str) -> None:
+    """Write `text` to `path` only if no file exists there, never leaving a partial file.
+
+    The bytes go to a temporary file in the same folder first; os.link then publishes it
+    under the final name and fails with FileExistsError instead of overwriting.
+    """
+    from tempfile import NamedTemporaryFile
+
+    with NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        name = Path(tmp.name)
+    try:
+        name.write_bytes(text.encode("utf-8"))
+        os.link(name, path)
+    finally:
+        name.unlink(missing_ok=True)
 
 
 def render(data: Record, fmt: str) -> str:

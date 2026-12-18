@@ -1,7 +1,6 @@
 """Command adapter for the local repository browser."""
 
 import json
-import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -211,28 +210,19 @@ def analyze(
         raise ValueError("Choose exactly one of --section NAME and --all.")
     if section and section not in SECTIONS:
         raise ValueError("Available sections: " + ", ".join(SECTIONS))
-    service = Analysis(Browser(offline))
     results: list[Record] = []
     # The check above guarantees exactly one of --all and --section was given.
-    for name in SECTIONS if section is None else [section]:
-        try:
-            item = service.run(session_id, name, regenerate=regenerate)
-        except KeyboardInterrupt:
-            typer.echo("Cancelled. Completed sections and the current partial attempt are saved.", err=True)
-            raise typer.Exit(130) from None
-        except GenerationError as exc:
-            # A bad response or provider reply affects only this section, so record it and go on.
-            # Other errors (offline, lock held, unknown session, bad settings) apply to every
-            # section, so they still stop the run and main() maps them to an exit code.
-            typer.echo(f"{name}: failed: {printable(exc)}", err=True)
-            results.append(
-                {"section": name, "id": None, "status": "failed", "cached": False, "error": str(exc)}
-            )
-            continue
-        summary = {k: item[k] for k in ("section", "id", "status", "cached")}
-        results.append(summary)
-        if not json_output:
-            display(summary, False)
+    names = tuple(SECTIONS) if section is None else (section,)
+    try:
+        for summary in Analysis(Browser(offline)).sections(session_id, names, regenerate):
+            results.append(summary)
+            if summary["status"] == "failed":
+                typer.echo(f"{summary['section']}: failed: {printable(summary['error'])}", err=True)
+            elif not json_output:
+                display(summary, False)
+    except KeyboardInterrupt:
+        typer.echo("Cancelled. Completed sections and the current partial attempt are saved.", err=True)
+        raise typer.Exit(130) from None
     if json_output:
         display(results, True)
     failed = [r["section"] for r in results if r["status"] == "failed"]
@@ -281,6 +271,8 @@ def conversation(
         raise ValueError("Choose either --render or --json.")
     messages = Browser(offline).history(session_id)
     if render:
+        from .records import transcript
+
         render_markdown(transcript(messages))
     else:
         display(messages, json_output)
@@ -298,16 +290,6 @@ def render_markdown(markdown: str) -> None:
     from rich.markdown import Markdown
 
     Console().print(Markdown(printable(markdown)))
-
-
-def transcript(messages: list[Record]) -> str:
-    """The saved dialogue as Markdown, one heading per turn, marking unfinished answers."""
-    turns = []
-    for message in messages:
-        speaker = "You" if message["role"] == "user" else "CodeLens"
-        note = "" if message["status"] == "complete" else f" *({message['status']})*"
-        turns.append(f"### {speaker}{note}\n\n{message['content']}")
-    return "\n\n".join(turns) or "No messages yet."
 
 
 def write_text(body: str) -> None:
@@ -354,7 +336,7 @@ def export_session(
     session_id: SessionId, format: str = "markdown", output: Path | None = None, offline: Offline = False
 ) -> None:
     """Export saved text and source evidence. --output must name a new file."""
-    from .records import render
+    from .records import render, write_new
 
     browser = Browser(offline)
     if format == "mermaid":
@@ -367,15 +349,7 @@ def export_session(
     if output is None:
         write_text(body)
     else:
-        from tempfile import NamedTemporaryFile
-
-        with NamedTemporaryFile(dir=output.parent, delete=False) as tmp:
-            name = Path(tmp.name)
-        try:
-            name.write_bytes(body.encode("utf-8"))
-            os.link(name, output)
-        finally:
-            name.unlink(missing_ok=True)
+        write_new(output, body)
 
 
 @mcp_app.command("serve")
